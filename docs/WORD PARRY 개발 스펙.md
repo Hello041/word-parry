@@ -67,6 +67,8 @@ Dec 3, 2026 · @김정효
 
 변경(12/3): F-13 "판정 간격 0.15초 미만 연속"을 탭 결과(PERFECT·GOOD·오답 베기·헛스윙)끼리의 간격이 0.15초 미만인 것이 두 번 연속일 때로 정함. 놓침은 탭이 아니어서 제외. 게임에서 PERFECT·GOOD 직후 0.04~0.06초 뒤 헛스윙이 가능하고 오답 베기 직후 0.1초 안에 놓침이 날 수 있어, 모든 간격을 0.15초 이상으로 요구하면 정상 판도 거절되기 때문. 거절 응답은 422.
 
+변경(12/3): F-13 판 고유 키(`runKey`, UUID) 추가. 응답만 늦고 서버엔 저장된 상태에서 "다시 시도"를 누르면 같은 판이 두 번 저장돼 F-19 정답률이 두 번 세지므로, 같은 기기·같은 키는 처음 저장한 판을 돌려주고 새로 저장하지 않는다.
+
 ## 추가 기능 (F-18\~F-20)
 
 7단계까지 끝낸 뒤(12/3) 추가로 정한 기능이다. 플레이어가 자기 정답률을 보고, 자주 틀리는 단어를 바로 복습하게 한다.
@@ -86,7 +88,7 @@ Dec 3, 2026 · @김정효
 | --- | --- | --- | --- |
 | `GET /api/daily` | 없음 | `{date, words:[{id, word, meaning}]}` | F-12 |
 | `GET /api/words?sets=1,2` | 세트 번호 | `{words:[...]}` | F-07 |
-| `POST /api/runs` | `{mode, date?, deckIds?, events:[{word, result, t}], startedAt, endedAt, firstPlayMs, retry}` | `{score, rank?, counted}` | F-13, F-16 |
+| `POST /api/runs` | `{runKey, mode, date?, deckIds?, events:[{word, result, t}], startedAt, endedAt, firstPlayMs, retry}` | `{score, rank?, counted}` | F-13, F-16 |
 | `GET /api/ranking?date=` | 날짜(생략 시 오늘) | `{top:[{nickname, score, ms}], me:{rank, score}}` | F-14 |
 | `PUT /api/me` | `{nickname}` | `{ok}` | F-11 |
 | `GET/POST/DELETE /api/decks` | `{id?, name, items:[{word, meaning}]}` | `{decks:[...]}` | F-15 |
@@ -98,7 +100,7 @@ Dec 3, 2026 · @김정효
 | `users` | device\_id, nickname, created\_at | F-11 |
 | `daily_words` | date, word\_id, position | F-12 |
 | `decks` | id, device\_id, name, items(JSON), updated\_at | F-15 |
-| `runs` | id, device\_id, mode, date, score, duration\_ms, counted, first\_play\_ms, retry, created\_at | F-13, F-14, F-16 |
+| `runs` | id, device\_id, mode, date, score, duration\_ms, counted, first\_play\_ms, retry, run\_key, created\_at | F-13, F-14, F-16 |
 | `run_events` | run\_id, word, result(perfect/good/wrong/miss), lap, t\_ms | 오답 기록, 바퀴별 정답률 |
 
 변경(12/3): `run_events`에 `cut`(오답 베기 때 벤 단어) 열 추가, `word`는 빈 값 허용(헛스윙은 단어가 없음), `result`에 `whiff` 허용. F-10 오답 목록의 "OO 베어버림"을 DB 기록과 맞추고, 헛스윙을 저장하기 위해서.

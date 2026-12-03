@@ -525,6 +525,7 @@ function hud(){const tut=S.mode==='tutorial',s=S.score.toLocaleString(),c=S.comb
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const WEIGHTS=(()=>{try{return JSON.parse(lsGet('wp-weights'))||{}}catch(e){return {}}})(); // F-06 단어별 가중치, 판이 끝나도 유지
 const DEVICE=lsGet('wp-device')||(()=>{const id=crypto.randomUUID();lsSet('wp-device',id);return id;})();
+const newKey=()=>crypto.randomUUID(); // F-13 판 고유 키: "다시 시도"로 같은 판이 두 번 저장되지 않게
 async function api(path,opt={}){
   const r=await fetch(path,{...opt,headers:{'Content-Type':'application/json','X-Device-Id':DEVICE}});
   if(!r.ok)throw Object.assign(new Error(path+' '+r.status),{status:r.status});return r.json();
@@ -545,7 +546,7 @@ async function startTutorial(){
 }
 function finishTutorial(){ // 끝나면 홈으로. 다음 방문부터 자동으로 뜨지 않음
   S.state='ready';stopAllFly();lsSet('wp-tutorial','1');el('guide').hidden=true;
-  api('/api/runs',{method:'POST',body:JSON.stringify({mode:'tutorial',date:DAILY?DAILY.date:undefined,events:S.events,
+  api('/api/runs',{method:'POST',body:JSON.stringify({runKey:newKey(),mode:'tutorial',date:DAILY?DAILY.date:undefined,events:S.events,
     startedAt:S.startedAt,endedAt:new Date().toISOString(),firstPlayMs:S.firstPlayMs,retry:false})}).catch(()=>{});
   el('bestReady').textContent='튜토리얼 완료! 이제 오늘의 데일리를 해 보세요.';el('ovReady').hidden=false;el('startBtn').focus({preventScroll:true});
 }
@@ -571,7 +572,7 @@ function showResults(){
   el('nickInput').value=lsGet('wp-nick')||'';el('rankBox').hidden=true;
   show('ovOver');el('againBtn').focus({preventScroll:true});
   // F-13: 점수가 아니라 문제별 기록을 보낸다
-  lastRun={mode:S.mode,date:DAILY?DAILY.date:undefined,events:S.events,startedAt:S.startedAt,endedAt,firstPlayMs:S.firstPlayMs,retry:S.retry};
+  lastRun={runKey:newKey(),mode:S.mode,date:DAILY?DAILY.date:undefined,events:S.events,startedAt:S.startedAt,endedAt,firstPlayMs:S.firstPlayMs,retry:S.retry};
   submitRun();
 }
 async function submitRun(){

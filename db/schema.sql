@@ -65,3 +65,7 @@ alter table run_events alter column word drop not null; -- 헛스윙은 문제�
 
 -- 12/3 변경: 튜토리얼 시작 시각 (F-16 튜토리얼 완주율 = 완주 기기 / 시작 기기)
 alter table users add column if not exists tutorial_started_at timestamptz;
+
+-- 12/3 변경: 판 고유 키. 응답을 못 받고 "다시 시도"해도 같은 판이 두 번 저장되지 않게 한다 (F-13)
+alter table runs add column if not exists run_key uuid;
+create unique index if not exists runs_key_idx on runs(device_id, run_key);

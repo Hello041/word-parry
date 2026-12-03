@@ -5,6 +5,7 @@
   "scripts": {
     "db:migrate": "node --env-file=.env scripts/migrate.js",
     "db:seed": "node --env-file=.env scripts/seed-words.js",
+    "verify:api": "node --env-file=.env scripts/verify-api.mjs",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

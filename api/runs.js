@@ -1,6 +1,8 @@
 // F-13 판 기록 제출 + F-16 지표: POST /api/runs
 // 브라우저는 점수를 보내지 않는다. 서버가 문제별 기록으로 점수를 다시 계산해 저장한다.
 import { sql, kstDate, deviceId, fail } from './_lib.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { scoreRun } from '../js/score.js';
 import { checkRun } from './_check.js';
 
@@ -30,6 +32,8 @@ export default async function handler(req, res) {
   const today = kstDate(), yesterday = kstDate(Date.now() - DAY);
   const date = b.date === yesterday ? yesterday : today;
   const firstPlayMs = Number.isInteger(b.firstPlayMs) && b.firstPlayMs >= 0 ? b.firstPlayMs : null;
+  // 판 고유 키: 같은 키로 다시 오면 저장하지 않고 처음 저장한 결과를 돌려준다 (없으면 예전 방식대로 저장)
+  const runKey = typeof b.runKey === 'string' && UUID.test(b.runKey) ? b.runKey.toLowerCase() : null;
 
   const { score } = scoreRun(events);
   try {
@@ -42,19 +46,22 @@ export default async function handler(req, res) {
     // 판과 문제별 기록을 한 문장으로 저장해서, 하나만 들어가고 하나는 빠지는 일이 없게 한다
     const [run] = await sql.query(
       `with r as (
-         insert into runs (device_id, mode, date, score, duration_ms, counted, first_play_ms, retry)
+         insert into runs (device_id, mode, date, score, duration_ms, counted, first_play_ms, retry, run_key)
          values ($1, $2, $3::date, $4, $5, $2 = 'daily' and not exists (
                    select 1 from runs where device_id = $1 and date = $3::date and mode = 'daily' and counted),
-                 $6, $7)
+                 $6, $7, $13)
+         on conflict (device_id, run_key) do nothing
          returning id, counted),
        e as (
          insert into run_events (run_id, word, result, lap, t_ms, cut)
          select r.id, x.word, x.result, x.lap, x.t_ms, x.cut
          from r, unnest($8::text[], $9::text[], $10::int[], $11::int[], $12::text[]) as x(word, result, lap, t_ms, cut))
-       select id, counted from r`,
+       select id, counted from r
+       union all
+       select id, counted from runs where device_id = $1 and run_key = $13 and not exists (select 1 from r)`,
       [dev, b.mode, date, score, durationMs, firstPlayMs, b.retry === true,
        events.map(e => e.word ?? null), events.map(e => e.result),
-       events.map(e => (Number.isInteger(e.lap) ? e.lap : null)), events.map(e => e.t), events.map(e => e.cut ?? null)]);
+       events.map(e => (Number.isInteger(e.lap) ? e.lap : null)), events.map(e => e.t), events.map(e => e.cut ?? null), runKey]);
     res.status(200).json({ id: run.id, score, counted: run.counted, date });
   } catch (e) {
     console.error('runs', e.message);
