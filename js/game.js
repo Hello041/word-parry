@@ -480,7 +480,8 @@ function render(){
    for(const a of S.attacks){const showing=(a.state==='fly'&&a.fired)||a.state==='reflect',telling=a.state==='fly'&&!a.fired&&a.placed&&S.now>a.spawn-0.35;
     if(!showing&&!telling)continue;const q=showing?orbPos(a):eBody(a),inR=a.state==='fly'&&showing&&Math.hypot(q.x-c.x,q.y-c.y)<=GOOD_R;
     ctx.globalAlpha=telling?0.6:1;ctx.font='700 '+Math.round(4.6*K)+'px "Noto Sans KR", system-ui, sans-serif';
-    const X=(q.x+sx)*K,Y=(q.y+(showing?0:-6)+sy)*K;ctx.lineWidth=K*1.2; // 날아가는 단어는 판정 위치(탄) 정중앙에: 보이는 대로 판정ctx.strokeStyle='#0b0814';ctx.strokeText(a.word,X,Y);
+    const X=(q.x+sx)*K,Y=(q.y+(showing?0:-6)+sy)*K;ctx.lineWidth=K*1.2; // 날아가는 단어는 판정 위치(탄) 정중앙에: 보이는 대로 판정
+    ctx.strokeStyle='#0b0814';ctx.strokeText(a.word,X,Y);
     ctx.fillStyle=a.state==='reflect'||inR?C.gold:'#ffffff';ctx.fillText(a.word,X,Y);}
    ctx.globalAlpha=1;
    if(S.q&&S.state==='play'){ctx.font=Math.round(6.4*K)+'px "Do Hyeon", "Noto Sans KR", sans-serif';
