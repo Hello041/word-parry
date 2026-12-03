@@ -23,7 +23,8 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--fg);font:14px var(--f-body);overflow:hidden;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
   -webkit-tap-highlight-color:transparent;overscroll-behavior:none;touch-action:manipulation}
-.app{height:100%;max-width:960px;margin:0 auto;padding-block:8px;display:flex;flex-direction:column;box-sizing:border-box}
+/* PC에서도 폰과 같은 세로 비율로: 넓은 화면에서 경기장이 가로로 늘어나 확대돼 보이고, 기기마다 적과의 거리가 달라지는 것을 막는다 */
+.app{height:100%;max-width:min(960px,calc((100vh - 16px)*0.6));max-width:min(960px,calc((100dvh - 16px)*0.6));margin:0 auto;padding-block:8px;display:flex;flex-direction:column;box-sizing:border-box}
 .stage{position:relative;flex:1;min-height:0;border:2px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg);
   touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;display:block}
