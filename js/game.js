@@ -21,23 +21,48 @@ async function loadDaily(){
   b.disabled=false;
 }
 
+// ---- F-09 튜토리얼: 쉬운 단어 10개, 3단계. 체력·점수 없음, 랭킹 미반영 ----
+let TUT=null; // [{id, word, meaning}]
+const TUT_GUIDE=['','1/3 뜻에 맞는 단어가 원 안에 들어오면 탭!','2/3 다른 단어는 베지 말고 흘려보내요','3/3 안쪽 원에서 베면 PERFECT(돌진), 바깥 원은 GOOD'];
+const tutStage=qn=>qn<3?1:qn<7?2:3; // 문제 3개 / 4개 / 3개
+// 튜토리얼 멈춤 연출: 탄이 원에 들어온 순간 세상을 멈추고 무엇을 할지 보여준다.
+// wait='tap'이면 탭할 때까지, 숫자면 그 초만큼 멈춘 뒤 자동 재개(그동안 탭은 무시)
+function cue(key,text,wait){S.cueSeen.add(key);S.cue={wait,t:wait};const g=el('guide');g.textContent=text;g.classList.add('cue');}
+function endCue(){S.cue=null;const g=el('guide');g.classList.remove('cue');g.textContent=TUT_GUIDE[tutStage(S.qn-1)];}
+function tutCues(){
+  const c=chest(),qid=S.qn-1,st=tutStage(qid),seen=S.cueSeen;
+  for(const a of S.attacks){
+    if(a.state!=='fly'||!a.fired||a.qid!==qid)continue;
+    const d=Math.hypot(a.x-c.x,a.y-c.y),inPerf=d<=PERF_R-2;
+    if(st===1&&a.correct&&qid<2&&inPerf&&!seen.has('p'+qid))return cue('p'+qid,'지금 탭! 안쪽 원에 들어왔어요','tap');
+    if(st===2&&!a.correct&&d<=GOOD_R&&!seen.has('decoy'))return cue('decoy','"'+a.word+'"는 뜻이 달라요. 탭하지 말고 흘려보내요',1.6);
+    if(st===3&&a.correct&&!seen.has('pp')){
+      if(d<=GOOD_R&&!seen.has('g'))return cue('g','바깥 원: 여기서 베면 GOOD (되받아치기)',1.3);
+      if(inPerf&&seen.has('g'))return cue('pp','안쪽 원: 지금 탭하면 PERFECT (돌진해서 베기)','tap');
+    }
+  }
+}
+
 // ---- F-05 출제 순서: 한 바퀴에 10개를 무작위로, 4바퀴. 틀린 단어는 같은 바퀴 끝에 한 번 더 ----
 function nextWord(){
-  while(!S.order.length){if(S.lap>=LAPS)return null;S.lap++;S.order=shuffle(S.words.slice());S.again=new Set();}
+  while(!S.order.length){if(S.lap>=(S.mode==='tutorial'?1:LAPS))return null;S.lap++;S.order=shuffle(S.words.slice());S.again=new Set();}
   return S.order.shift();
 }
 function requeue(){ // 이번 문제를 틀렸을 때, 같은 바퀴에서 한 번만 다시 낸다
-  const q=S.q;if(!q||q.bad)return;q.bad=true;
+  const q=S.q;if(!q||q.bad)return;q.bad=true;if(S.mode==='tutorial')return;
   if(!S.again.has(q.w)){S.again.add(q.w);S.order.push(q.item);S.qTotal++;}
 }
 function newQuestion(){
   const it=nextWord();if(!it)return false;
-  const nDec=S.lap>LAPS/2?3:2; // F-02 진행도 절반 이후 함정 3개
+  const stage=S.mode==='tutorial'?tutStage(S.qn):0;
+  // F-02 진행도 절반 이후 함정 3개. 튜토리얼은 1단계 0개, 2단계 1개, 3단계 2개
+  const nDec=stage?[0,0,1,2][stage]:S.lap>LAPS/2?3:2;
+  if(stage){const g=el('guide');g.textContent=TUT_GUIDE[stage];g.hidden=false;}
   const dec=shuffle(S.words.filter(x=>x!==it)).slice(0,nDec);
   const all=shuffle([{w:it.word,m:it.meaning,correct:true},...dec.map(x=>({w:x.word,m:x.meaning,correct:false}))]);
   const qn=S.qn++;let base=Math.random()*Math.PI*2;
   all.forEach((o,k)=>{base+=1.5+Math.random()*1.4;S.attacks.push({kind:'normal',word:o.w,mean:o.m,correct:o.correct,qid:qn,tut:qn<2&&o.correct,
-    spawn:S.now+0.8+k*0.6,speed:SHOT_SPEED,ang:base,R:40+Math.random()*8,state:'fly',fired:false,placed:false,alive:true,fade:-1,paused:-1});});
+    spawn:S.now+0.8+k*0.6,speed:SHOT_SPEED*(stage===1?0.6:1),ang:base,R:40+Math.random()*8,state:'fly',fired:false,placed:false,alive:true,fade:-1,paused:-1});});
   S.q={w:it.word,m:it.meaning,qid:qn,item:it,bad:false};
   return true;
 }
@@ -188,10 +213,10 @@ function glow(x,y,r,col,a){o.save();o.globalCompositeOperation='lighter';o.globa
 
 // ---- state ----
 let S;
-function reset(){stopAllFly();S={state:'ready',now:0,attacks:[],qn:0,q:null,nextQAt:1.2,review:[],correctN:0,score:0,combo:0,maxCombo:0,perfect:0,good:0,hits:0,
-  words:DAILY?DAILY.words:[],lap:0,order:[],again:new Set(),qTotal:LAPS*(DAILY?DAILY.words.length:10),answered:0,wrongN:0,missN:0,events:[],pair:null,
+function reset(mode='daily'){stopAllFly();const ws=mode==='tutorial'?TUT:DAILY?DAILY.words:[];S={mode,state:'ready',now:0,attacks:[],qn:0,q:null,nextQAt:1.2,review:[],correctN:0,score:0,combo:0,maxCombo:0,perfect:0,good:0,hits:0,
+  words:ws,lap:0,order:[],again:new Set(),qTotal:(mode==='tutorial'?1:LAPS)*ws.length,answered:0,wrongN:0,missN:0,events:[],pair:null,
   freeze:0,queued:false,cooldown:0,p:{x:CX,y:CY,face:1},dash:null,knock:null,after:[],slashes:[],swings:[],parts:[],souls:[],texts:[],rings:[],
-  hurt:9,shakeT:0,shakeAmp:0,shakeDur:0,flash:0,flashCol:C.white,flashSeq:[],fx:[],fxSeed:1,smoke:[],stars:[],pose:{n:'idle',t:9,dir:0},tapHint:false,endT:0,told:new Set()};}
+  hurt:9,shakeT:0,shakeAmp:0,shakeDur:0,flash:0,flashCol:C.white,flashSeq:[],fx:[],fxSeed:1,smoke:[],stars:[],pose:{n:'idle',t:9,dir:0},tapHint:false,endT:0,told:new Set(),cue:null,cueSeen:new Set()};}
 reset();setup();new ResizeObserver(requestSetup).observe(document.getElementById('stage'));
 
 const mult=()=>multOf(S.combo);
@@ -222,6 +247,7 @@ function orbPos(a){
 
 function press(){
   if(S.state!=='play')return;
+  if(S.cue){if(S.cue.wait!=='tap')return;endCue();} // 탭 대기 멈춤이면 풀고 바로 판정
   if(S.freeze>0){S.queued=true;return}
   if(S.cooldown>0)return;
   let best=null,bd=1e9;
@@ -284,6 +310,7 @@ function update(dt){
   if(S.flash>0){S.flash-=dt;if(S.flash<=0&&S.flashSeq.length>1){S.flashSeq.shift();S.flash=S.flashSeq[0].t;S.flashCol=S.flashSeq[0].c;}}
   fxTick(dt);
   if(S.freeze>0){S.freeze-=dt;if(S.freeze<=0&&S.queued){S.queued=false;press();}return;}
+  if(S.cue){if(S.cue.wait==='tap'||(S.cue.t-=dt)>0)return;endCue();} // 튜토리얼 멈춤
   if(S.state==='ending'){S.endT-=dt;if(S.endT<=0)showResults();}
   if(S.state!=='play'&&S.state!=='ending')return;
   if(S.state==='play')S.now+=dt;
@@ -316,6 +343,7 @@ function update(dt){
       puff(e.x,e.y+2,4);souls(e.x,e.y,2);sfx.pop();shake(0.08,1);}}
     if(a.fade>=0)a.fade+=dt;
   }
+  if(S.mode==='tutorial'&&S.state==='play'&&!S.cue)tutCues();
 }
 function fxTick(dt){
   for(const f of S.fx)f.update(dt);S.fx=S.fx.filter(f=>!f.done());
@@ -480,8 +508,10 @@ function render(){
 // ---- HUD ----
 const el=id=>document.getElementById(id);
 let lastHud='';
-function hud(){const s=S.score.toLocaleString(),c=S.combo+' ×'+mult(),lp=Math.max(1,S.lap)+'/'+LAPS;
-  const key=s+c+lp;if(key===lastHud)return;lastHud=key;el('score').textContent=s;el('combo').textContent=c;el('lap').textContent=lp;}
+function hud(){const tut=S.mode==='tutorial',s=S.score.toLocaleString(),c=S.combo+' ×'+mult(),lp=tut?tutStage(Math.max(0,S.qn-1))+'/3':Math.max(1,S.lap)+'/'+LAPS;
+  const key=S.mode+s+c+lp;if(key===lastHud)return;lastHud=key;el('score').textContent=s;el('combo').textContent=c;el('lap').textContent=lp;
+  for(const id of ['score','combo'])el(id).parentNode.style.visibility=tut?'hidden':''; // 튜토리얼은 점수 없음
+  el('lapLabel').textContent=tut?'단계':'바퀴';}
 
 // ---- F-11 기기 ID·닉네임 (로그인 없음) ----
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
@@ -493,12 +523,25 @@ async function api(path,opt={}){
 
 // ---- flow ----
 const PAGE_T0=performance.now();let played=false,isRetry=false,lastRun=null;
-function start(){if(!DAILY){loadDaily();return;}audio();if(pendingSetup)setup();reset();S.p.x=CX;S.p.y=CY;S.state='play';
+function start(mode='daily'){if(mode==='daily'&&!DAILY){loadDaily();return;}audio();if(pendingSetup)setup();reset(mode);S.p.x=CX;S.p.y=CY;S.state='play';
   // F-16: 페이지를 열고 첫 판까지 걸린 시간은 첫 판에만, 다시하기 여부는 판마다
   S.startedAt=new Date().toISOString();S.firstPlayMs=played?null:Math.round(performance.now()-PAGE_T0);S.retry=isRetry;played=true;isRetry=false;
   el('ovReady').hidden=true;el('ovOver').hidden=true;el('copyField').hidden=true;el('copyBtn').textContent='기록 복사';lastHud='';}
 let overAt=0;
+async function startTutorial(){
+  if(!TUT){const b=el('tutBtn');b.disabled=true;
+    try{TUT=(await api('/api/words?sets=0')).words;}catch(e){el('bestReady').textContent='튜토리얼 단어를 불러오지 못했어요. 다시 눌러 주세요.';el('ovReady').hidden=false;}
+    b.disabled=false;if(!TUT)return;}
+  start('tutorial');
+}
+function finishTutorial(){ // 끝나면 홈으로. 다음 방문부터 자동으로 뜨지 않음
+  S.state='ready';stopAllFly();lsSet('wp-tutorial','1');el('guide').hidden=true;
+  api('/api/runs',{method:'POST',body:JSON.stringify({mode:'tutorial',date:DAILY?DAILY.date:undefined,events:S.events,
+    startedAt:S.startedAt,endedAt:new Date().toISOString(),firstPlayMs:S.firstPlayMs,retry:false})}).catch(()=>{});
+  el('bestReady').textContent='튜토리얼 완료! 이제 오늘의 데일리를 해 보세요.';el('ovReady').hidden=false;el('startBtn').focus({preventScroll:true});
+}
 function showResults(){
+  if(S.mode==='tutorial')return finishTutorial();
   S.state='over';stopAllFly();overAt=performance.now();if(pendingSetup)setup();
   const endedAt=new Date().toISOString(),sec=(Date.parse(endedAt)-Date.parse(S.startedAt))/1000;
   save(bestKey(),Math.max(load(bestKey()),S.score));
@@ -541,7 +584,8 @@ el('nickForm').addEventListener('submit',async e=>{
   catch(err){el('saveMsg').textContent='닉네임 저장 실패, 다시 시도해 주세요';}
 });
 el('retrySave').addEventListener('click',submitRun);
-el('startBtn').addEventListener('click',start);
+el('startBtn').addEventListener('click',()=>start());
+el('tutBtn').addEventListener('click',startTutorial);
 el('againBtn').addEventListener('click',()=>{if(performance.now()-overAt>400){isRetry=true;start();}});
 el('copyBtn').addEventListener('click',()=>{
   const txt='WORD PARRY · '+DAILY.date+' 데일리 · '+S.score.toLocaleString()+'점 · 맞힌 단어 '+S.correctN+' · PERFECT '+S.perfect;
@@ -554,11 +598,12 @@ window.addEventListener('keydown',e=>{
   if(e.target&&(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT')&&S.state!=='play')return; // 닉네임 입력 중엔 무시
   e.preventDefault();if(e.repeat)return;
   if(S.state==='play')press();
-  else if(S.state==='ready')start();
+  else if(S.state==='ready'&&el('ovReady').hidden===false)start();
   else if(S.state==='over'&&performance.now()-overAt>500){isRetry=true;start();}
 });
 
 loadDaily();
+if(!lsGet('wp-tutorial')){el('ovReady').hidden=true;startTutorial();} // F-09 첫 방문이면 자동 시작
 let last=performance.now();
 function loop(t){const dt=Math.min(0.05,(t-last)/1000);last=t;update(dt);render();hud();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);

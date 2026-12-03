@@ -62,3 +62,6 @@ alter table run_events drop constraint if exists run_events_result_check;
 alter table run_events add constraint run_events_result_check
   check (result in ('perfect','good','wrong','miss','whiff'));
 alter table run_events alter column word drop not null; -- 헛스윙은 문제와 무관해 단어가 없다
+
+-- 12/3 변경: 튜토리얼 시작 시각 (F-16 튜토리얼 완주율 = 완주 기기 / 시작 기기)
+alter table users add column if not exists tutorial_started_at timestamptz;

@@ -37,11 +37,12 @@ select round(percentile_cont(0.5) within group (order by duration_ms)::numeric /
 from runs where mode = 'daily';
 
 -- 5. 튜토리얼 완주율 (목표: 80% 이상)
---    shortcut: 완주한 판만 저장되므로 "판을 한 번이라도 저장한 기기 중 튜토리얼을 끝낸 기기" 비율로 근사. 5단계에서 시작 기록을 추가하면 정확해짐
-select round(100.0 * count(distinct device_id) filter (where mode = 'tutorial')
-             / nullif(count(distinct device_id), 0), 1) as tutorial_done_pct,
-       count(distinct device_id) as devices
-from runs;
+--    시작 = 튜토리얼 단어를 받은 기기(users.tutorial_started_at), 완주 = 튜토리얼 판을 저장한 기기
+select round(100.0 * count(*) filter (where exists (
+         select 1 from runs r where r.device_id = u.device_id and r.mode = 'tutorial'))
+       / nullif(count(*), 0), 1) as tutorial_done_pct,
+       count(*) as started
+from users u where tutorial_started_at is not null;
 
 -- 6. 데일리 다음 날 재방문 (목표: 테스트 참가자 절반 이상)
 select round(100.0 * count(*) filter (where exists (

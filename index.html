@@ -38,6 +38,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
   border:1px solid var(--line);border-radius:4px;width:34px;height:34px;cursor:pointer;padding:0}
 #mute:focus-visible,.btn:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 
+.guide{position:absolute;top:52px;left:8px;right:8px;z-index:2;pointer-events:none;text-align:center;font:700 13px var(--f-body);
+  color:var(--gold);background:rgba(11,8,20,.8);border:1px solid var(--line);border-radius:6px;padding:8px 10px;text-wrap:balance}
+.guide.cue{color:#fff;font-size:15px;border-color:var(--gold);background:rgba(58,38,8,.92);box-shadow:0 0 0 2px rgba(255,226,138,.35)}
+@media (prefers-reduced-motion:no-preference){.guide.cue{animation:cuePulse .8s ease-in-out infinite alternate}}
+@keyframes cuePulse{to{box-shadow:0 0 0 5px rgba(255,226,138,.15)}}
 .overlay{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;
   background:rgba(11,8,20,.82);text-align:center;padding:20px 18px;overflow-y:auto}
 .logo{font-family:var(--f-pixel);font-size:clamp(22px,7vw,34px);color:var(--gold);text-shadow:0 3px 0 #7a2f4f;letter-spacing:.04em;margin:0}
@@ -79,9 +84,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
     <div class="hud">
       <div class="cell"><small>점수</small><b id="score">0</b></div>
       <div class="cell"><small>콤보</small><b id="combo">0 ×1</b></div>
-      <div class="cell"><small>바퀴</small><b id="lap">1/4</b></div>
+      <div class="cell"><small id="lapLabel">바퀴</small><b id="lap">1/4</b></div>
       <button id="mute" type="button" aria-label="소리 끄기">♪</button>
     </div>
+    <div class="guide" id="guide" hidden aria-live="polite"></div>
 
     <div class="overlay" id="ovReady">
       <h1 class="logo">WORD PARRY</h1>
@@ -89,6 +95,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
       <h2>뜻에 맞는 단어만 베어내세요</h2>
       <p>주인공 머리 위에 한글 뜻이 뜹니다. 그 뜻의 영어 단어가 원 안에 들어오면 탭. 다른 단어는 그냥 흘려보내세요. 오늘의 단어 10개가 4바퀴 나오고, 틀린 단어는 그 바퀴 끝에 한 번 더 나와요.</p>
       <button class="btn" id="startBtn" type="button">START</button>
+      <button class="btn ghost" id="tutBtn" type="button">튜토리얼 다시 하기</button>
       <p id="bestReady"></p>
       <p class="note">오늘의 단어는 날짜마다 모두 같아요.</p>
       <p class="note credit">단어: <a href="https://newgeneralservicelist.com/toeic-service-list" target="_blank" rel="noopener">TOEIC Service List</a> (Browne &amp; Culligan), <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a> · 한글 뜻 추가<br>이펙트: <a href="https://github.com/patch-gg/pixelfx" target="_blank" rel="noopener">pixelfx</a> (MIT)</p>
