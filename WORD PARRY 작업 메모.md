@@ -20,10 +20,10 @@ Dec 3, 2026 · @김정효
 
 **오늘 준비**
 
-- [ ] DB 확정: Neon(추천) 또는 Supabase
-- [ ] GitHub 저장소 만들기
-- [ ] Vercel에 저장소 연결, 첫 배포 URL 확인
-- [ ] Neon 프로젝트 만들고 연결 주소를 Vercel 환경 변수에 넣기 (저장소에는 넣지 않기)
+- [x] DB 확정: Neon
+- [x] GitHub 저장소 만들기
+- [x] Vercel에 저장소 연결, 첫 배포 URL 확인
+- [x] Neon 프로젝트 만들고 연결 주소를 Vercel 환경 변수에 넣기 (저장소에는 넣지 않기)
 - [ ] TSL 단어 300개 고르고 한글 뜻 검수
 
 **제출물**
@@ -65,6 +65,9 @@ Dec 3, 2026 · @김정효
 - (12/3, F-17) pixelfx는 npm에 없음(404) → 데모에 쓰던 번들 파일을 `js/pixelfx.js`로 그대로 두고 MIT 출처 주석 유지. 옮긴 뒤 이펙트 4개(parry, crit, spark, poof)를 Node에서 그려 픽셀이 찍히는지 확인
 - (12/3, F-17) 모바일 확대 방지: 데모에 없던 `maximum-scale=1, user-scalable=no`, `touch-action:manipulation` 추가 (스펙 F-17 "확대·스크롤 방지")
 - (12/3) DB 스키마: 튜토리얼 단어 10개를 `words.set_no = 0`으로 넣기로 함(스펙은 1~30만 적혀 있음). 랭킹 "기기·날짜당 1판"은 부분 고유 인덱스(`where mode='daily' and counted`)로 DB가 직접 막게 함
+- (12/3) 배포 구성: 13주차 강의는 Vercel(화면) + Render(Node 서버) + Neon(DB) 3개였음 → 서버를 Vercel 서버 함수(`/api`)로 만들어 2개로 줄임. 화면과 API가 같은 도메인이라 CORS·API 주소 설정이 필요 없고, Render 무료 플랜의 잠들기(첫 요청 지연)도 피함
+- (12/3, 단어 데이터) TSL은 단독 목록이 아니라 NGSL(기초 2,809개) 위에 얹는 1,250개라서, 빈도순 상위에 `mister`, `e-book`, `o'clock`, 시험 지시문 용어(`infer`, `distractor`), 너무 쉬운 단어(`sandwich`, `birthday`)가 섞여 있었음 → 이런 단어를 빼고 빈도순 300개 선택(`TSL_12_stats.csv` 순위 기준). 세트 1이 가장 자주 나오는 단어
+- (12/3, 단어 데이터) 한글 뜻이 겹치면 데일리에서 정답과 함정을 구분할 수 없음 → 검사 스크립트로 중복 뜻 3쌍(goods·merchandise "상품", brochure·directory "안내 책자", car·automobile "자동차")을 찾아 고침. 뜻 300개는 AI 초안이라 직접 검수 필요
 
 ## 링크 모음
 

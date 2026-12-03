@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "db:migrate": "node --env-file=.env scripts/migrate.js"
+    "db:migrate": "node --env-file=.env scripts/migrate.js",
+    "db:seed": "node --env-file=.env scripts/seed-words.js"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.0"
