@@ -3,6 +3,7 @@ import {parseDeck,bump,pickWeighted,DECK_MIN,DECK_MAX} from './endless.js';
 (function(){
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18; // parry zones = distance (px) from the player's chest
+const LATE_PERF=0.1,LATE_GOOD=0.2; // 가슴에 닿은 뒤 늦은 탭 여유(초): 0.1초까지 PERFECT, 0.2초까지 GOOD, 그 뒤 놓침
 const LAPS=4,SHOT_SPEED=40,LIVES=3; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',ghost:'#6fe3ff',blade:'#e8f1ff'};
@@ -258,7 +259,7 @@ function press(){
   const c=chest();
   for(const a of S.attacks)if(a.state==='fly'&&a.fired){const dd=Math.hypot(a.x-c.x,a.y-c.y);if(dd<bd){bd=dd;best=a}}
   if(best&&bd<=GOOD_R&&!best.correct)wrongCut(best);
-  else if(best&&bd<=PERF_R){logEv('perfect');showPair(false);counter(best);S.correctN++;solved(best);}
+  else if(best&&bd<=PERF_R&&!(best.late>LATE_PERF)){logEv('perfect');showPair(false);counter(best);S.correctN++;solved(best);}
   else if(best&&bd<=GOOD_R){logEv('good');showPair(false);deflect(best);S.correctN++;solved(best);}
   else{logEv('whiff');S.cooldown=0.3;sfx.whiff();S.pose={n:'follow',t:0,dir:S.p.face>0?0:Math.PI};S.swings.push({x:S.p.x,y:S.p.y-5,dir:S.p.face>0?0:Math.PI,t:0,c:'#9d94b8'});popText('WHIFF',S.p.x,S.p.y+16,'#9d94b8');}
 }
@@ -341,7 +342,7 @@ function update(dt){
         if(a.paused>=0&&a.paused<0.4){a.paused+=dt;const w=Math.cos(S.now*40)*0.5;a.x+=-a.dy*w;a.y+=a.dx*w;}
         else{const step=Math.min(a.speed*dt,dd);a.x+=dx/dd*step;a.y+=dy/dd*step;a.moved+=step;}
         flyUpdate(a,Math.hypot(c.x-a.x,c.y-a.y));
-        if(S.state==='play'&&Math.hypot(c.x-a.x,c.y-a.y)<=HIT_R)getHit(a);
+        if(S.state==='play'&&Math.hypot(c.x-a.x,c.y-a.y)<=HIT_R&&(a.late=(a.late||0)+dt)>LATE_GOOD)getHit(a);
       }
     }else if(a.state==='reflect'){a.rt+=dt;if(a.rt>=0.18){a.state='done';a.alive=false;const e=eBody(a);
       puff(e.x,e.y+2,4);souls(e.x,e.y,2);sfx.pop();shake(0.08,1);}}
