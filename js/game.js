@@ -1,5 +1,6 @@
 import {scoreRun,mult as multOf} from './score.js';
 import {parseDeck,bump,pickWeighted,DECK_MIN,DECK_MAX} from './endless.js';
+import {accuracy,pct} from './stats.js';
 (function(){
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18; // parry zones = distance (px) from the player's chest
@@ -534,7 +535,7 @@ const PAGE_T0=performance.now();let played=false,isRetry=false,lastRun=null;
 function start(mode='daily'){if(mode==='daily'&&!DAILY){loadDaily();return;}audio();if(pendingSetup)setup();reset(mode);S.p.x=CX;S.p.y=CY;S.state='play';
   // F-16: 페이지를 열고 첫 판까지 걸린 시간은 첫 판에만, 다시하기 여부는 판마다
   S.startedAt=new Date().toISOString();S.firstPlayMs=played?null:Math.round(performance.now()-PAGE_T0);S.retry=isRetry;played=true;isRetry=false;
-  show(null);el('copyField').hidden=true;el('copyBtn').textContent='기록 복사';lastHud='';}
+  show(null);el('copyField').hidden=true;el('copyBtn').textContent='기록 복사';el('shareBtn').textContent='이미지';lastHud='';}
 let overAt=0;
 async function startTutorial(){
   if(!TUT){const b=el('tutBtn');b.disabled=true;
@@ -561,6 +562,7 @@ function showResults(){
   el('bestMsg').textContent=bm;el('nickForm').hidden=endless;
   el('finalScore').textContent=S.score.toLocaleString();
   el('sPerfect').textContent=S.perfect;el('sGood').textContent=S.good;el('sWrong').textContent=S.wrongN+S.missN;
+  {const a=accuracy(S.events);el('sAcc').textContent=pct(a)+'% ('+a.ok+'/'+a.n+')';} // F-18 문제 단위 정답률
   el('sTime').textContent=Math.floor(sec/60)+':'+String(Math.round(sec%60)).padStart(2,'0');
   {const rv=el('review');rv.textContent='';
    if(!S.review.length){const li=document.createElement('li');li.className='empty';li.textContent='틀린 단어 없음';rv.appendChild(li);}
@@ -602,11 +604,37 @@ el('startBtn').addEventListener('click',()=>start());
 el('tutBtn').addEventListener('click',startTutorial);
 el('againBtn').addEventListener('click',()=>{if(performance.now()-overAt>400){isRetry=true;start(S.mode);}});
 el('homeBtn').addEventListener('click',()=>{S.state='ready';showReadyBest();show('ovReady');});
+const shareText=()=>'WORD PARRY · '+(S.mode==='endless'?'무한 모드':DAILY.date+' 데일리')+' · '+S.score.toLocaleString()+'점 · 맞힌 단어 '+S.correctN+' · PERFECT '+S.perfect;
 el('copyBtn').addEventListener('click',()=>{
-  const txt='WORD PARRY · '+(S.mode==='endless'?'무한 모드':DAILY.date+' 데일리')+' · '+S.score.toLocaleString()+'점 · 맞힌 단어 '+S.correctN+' · PERFECT '+S.perfect;
+  const txt=shareText();
   const fb=()=>{const f=el('copyField');f.hidden=false;f.value=txt;f.select();el('copyBtn').textContent='직접 복사하세요';};
   try{navigator.clipboard.writeText(txt).then(()=>{el('copyBtn').textContent='복사됨';},fb);}catch(e){fb();}
 });
+// ---- F-20 결과 공유 이미지: 결과 화면과 같은 숫자로 카드를 그려 PNG로 공유하거나 내려받는다 ----
+async function shareCard(){
+  const cw=720,chh=960,c=document.createElement('canvas');c.width=cw;c.height=chh;const g=c.getContext('2d');
+  const PX='"Press Start 2P", monospace',KR='"Noto Sans KR", sans-serif',HD='"Do Hyeon", "Noto Sans KR", sans-serif';
+  try{await Promise.all(['40px '+PX,'700 30px '+KR,'40px '+HD].map(f=>document.fonts.load(f)));}catch(e){}
+  g.fillStyle='#0b0814';g.fillRect(0,0,cw,chh);g.strokeStyle='#3a3258';g.lineWidth=8;g.strokeRect(20,20,cw-40,chh-40);
+  const t=(s,x,y,font,col,al='center')=>{g.font=font;g.fillStyle=col;g.textAlign=al;g.fillText(s,x,y);};
+  g.textBaseline='alphabetic';
+  t('WORD PARRY',cw/2+4,150,'48px '+PX,'#7a2f4f');t('WORD PARRY',cw/2,144,'48px '+PX,'#ffe28a');
+  t(S.mode==='endless'?'ENDLESS':'DAILY #'+DAILY.date,cw/2,210,'22px '+PX,'#9d94b8');
+  t('SCORE',cw/2,310,'22px '+PX,'#9d94b8');t(S.score.toLocaleString(),cw/2,400,'72px '+PX,'#ece6f7');
+  const a=accuracy(S.events);t('정답률 '+pct(a)+'% ('+a.ok+'/'+a.n+')',cw/2,480,'44px '+HD,'#ffe28a');
+  const sec=Math.round((Date.parse(lastRun.endedAt)-Date.parse(lastRun.startedAt))/1000);
+  const cells=[['PERFECT',S.perfect],['GOOD',S.good],['오답',S.wrongN+S.missN],['최고 콤보',S.maxCombo],['소요 시간',Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')],['문제',S.answered]];
+  cells.forEach(([k,v],i)=>{const x=i%2?cw*0.72:cw*0.28,y=580+Math.floor(i/2)*110;t(k,x,y,'700 26px '+KR,'#9d94b8');t(String(v),x,y+50,'32px '+PX,'#ece6f7');});
+  t(location.host,cw/2,chh-60,'700 24px '+KR,'#9d94b8');
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob)throw new Error('toBlob');
+  const name='wordparry-'+(S.mode==='endless'?'endless':DAILY.date)+'.png',file=new File([blob],name,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],text:shareText()});return '공유됨';}catch(e){if(e.name==='AbortError')return '';}}
+  const u=URL.createObjectURL(blob),ln=document.createElement('a');ln.href=u;ln.download=name;document.body.appendChild(ln);ln.click();ln.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),1000);return '저장됨';}
+el('shareBtn').addEventListener('click',async()=>{const b=el('shareBtn');b.disabled=true;
+  try{const m=await shareCard();if(m)b.textContent=m;}catch(e){b.textContent='실패';}
+  b.disabled=false;});
 el('stage').addEventListener('pointerdown',e=>{if(S.state==='play'){e.preventDefault();audio();press();}});
 window.addEventListener('keydown',e=>{
   if(e.code!=='Space'&&e.code!=='Enter')return;
@@ -619,7 +647,7 @@ window.addEventListener('keydown',e=>{
 
 // ---- F-07 범위 선택, F-08 단어장 편집 (저장은 F-15 /api/decks) ----
 let POOL=[],DECKS=[],editing=null;const SEL_SETS=new Set(),SEL_DECKS=new Set();
-function show(id){for(const o of ['ovReady','ovOver','ovRange','ovDecks','ovDeck'])el(o).hidden=o!==id;}
+function show(id){for(const o of ['ovReady','ovOver','ovRange','ovDecks','ovDeck','ovStats'])el(o).hidden=o!==id;}
 const press_=(b,on)=>b.setAttribute('aria-pressed',on?'true':'false');
 for(let i=1;i<=30;i++){const b=document.createElement('button');b.type='button';b.textContent=(i*10-9)+'~'+i*10;press_(b,false);
   b.addEventListener('click',()=>{SEL_SETS.has(i)?SEL_SETS.delete(i):SEL_SETS.add(i);press_(b,SEL_SETS.has(i));rangeCount();});el('setGrid').appendChild(b);}
@@ -643,7 +671,27 @@ async function loadDecks(){renderDecks();
   try{DECKS=(await api('/api/decks')).decks;renderDecks();}catch(e){el('rangeMsg').textContent=el('decksMsg').textContent='내 단어장을 불러오지 못했어요';}}
 el('endlessHome').addEventListener('click',()=>{show('ovRange');loadDecks();});
 el('deckHome').addEventListener('click',()=>{el('decksMsg').textContent='';show('ovDecks');loadDecks();});
-for(const id of ['rangeBack','decksBack'])el(id).addEventListener('click',()=>{showReadyBest();show('ovReady');});
+for(const id of ['rangeBack','decksBack','statsBack'])el(id).addEventListener('click',()=>{showReadyBest();show('ovReady');});
+// ---- F-19 내 기록: 누적·모드별·최근 7일 정답률, 자주 틀리는 단어로 복습 ----
+let WEAK=[];
+const accTxt=a=>a.n?pct(a)+'% ('+a.ok+'/'+a.n+')':'-';
+async function loadStats(){
+  el('statsMsg').textContent='불러오는 중…';el('reviewBtn').disabled=true;
+  try{const r=await api('/api/stats');
+    el('stTotal').textContent=accTxt(r.total);el('stDaily').textContent=accTxt(r.modes.daily);el('stEndless').textContent=accTxt(r.modes.endless);
+    const dd=el('stDays');dd.textContent='';
+    for(const d of r.days){const c=document.createElement('div'),bar=document.createElement('div'),i=document.createElement('i'),s=document.createElement('small');
+      bar.className='bar';i.style.height=pct(d)+'%';s.textContent=d.n?pct(d)+'%':'-';bar.appendChild(i);
+      const day=document.createElement('small');day.textContent=+d.date.slice(8);c.title=d.date;c.append(bar,s,day);dd.appendChild(c);}
+    const ul=el('stWeak');ul.textContent='';WEAK=r.weak.filter(w=>w.meaning);
+    if(!r.weak.length){const li=document.createElement('li');li.className='empty';li.textContent=r.total.n?'틀린 단어 없음':'아직 기록이 없어요';ul.appendChild(li);}
+    for(const w of r.weak){const li=document.createElement('li'),b=document.createElement('b'),sp=document.createElement('span'),sm=document.createElement('small');
+      b.textContent=w.word;sp.textContent=w.meaning;sm.textContent=(w.n-w.ok)+'번 틀림';li.append(b,sp,sm);ul.appendChild(li);}
+    el('reviewBtn').disabled=WEAK.length<DECK_MIN;
+    el('statsMsg').textContent=!r.total.n?'데일리나 무한 모드를 한 판 하면 기록이 쌓여요':WEAK.length<DECK_MIN?'틀린 단어가 4개 이상이면 복습할 수 있어요':'';}
+  catch(e){el('statsMsg').textContent='기록을 불러오지 못했어요';}}
+el('statsHome').addEventListener('click',()=>{show('ovStats');loadStats();});
+el('reviewBtn').addEventListener('click',()=>{if(WEAK.length<DECK_MIN)return;POOL=WEAK.map(w=>({word:w.word,meaning:w.meaning}));isRetry=false;start('endless');});
 el('endlessBtn').addEventListener('click',async()=>{const b=el('endlessBtn');b.disabled=true;
   try{const sets=[...SEL_SETS].sort((a,b)=>a-b),ws=sets.length?(await api('/api/words?sets='+sets.join(','))).words:[];
     const seen=new Set();POOL=[];

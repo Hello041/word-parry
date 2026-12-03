@@ -57,6 +57,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #b8893a}
 .btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);box-shadow:none;min-width:0;padding:12px 18px;font:700 .95em var(--f-body);letter-spacing:0}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,9em));gap:10px 18px;font-size:.85em;color:var(--muted)}
+.stats .wide{grid-column:1/-1}
+.actions .row .btn.ghost{padding:12px 4px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px;text-align:center}
+.days .bar{height:3.2em;display:flex;align-items:flex-end;background:var(--panel);border-radius:3px;overflow:hidden}
+.days .bar i{display:block;width:100%;background:var(--gold)}
+.days small{display:block;font-size:.8em;margin-top:2px}
 .stats b{display:block;font-family:var(--f-pixel);font-size:1.15em;color:var(--fg);font-weight:400;margin-top:5px;font-variant-numeric:tabular-nums}
 .big{font-family:var(--f-pixel);font-size:2.4em;color:var(--gold)}
 .note{font-size:.85em!important;opacity:.8}
@@ -116,6 +122,7 @@ textarea.field{resize:vertical;min-height:8em}
         <div class="row">
           <button class="btn ghost" id="endlessHome" type="button">무한 모드</button>
           <button class="btn ghost" id="deckHome" type="button">내 단어장</button>
+          <button class="btn ghost" id="statsHome" type="button">내 기록</button>
         </div>
         <button class="btn ghost" id="tutBtn" type="button">튜토리얼 다시 하기</button>
       </div>
@@ -126,6 +133,7 @@ textarea.field{resize:vertical;min-height:8em}
       <h2 id="overTitle">데일리 완주!</h2>
       <div class="big" id="finalScore">0</div>
       <div class="stats">
+        <div class="wide">정답률<b id="sAcc">0%</b></div>
         <div>PERFECT<b id="sPerfect">0</b></div>
         <div>GOOD<b id="sGood">0</b></div>
         <div>오답<b id="sWrong">0</b></div>
@@ -145,6 +153,7 @@ textarea.field{resize:vertical;min-height:8em}
         <button class="btn" id="againBtn" type="button">AGAIN</button>
         <div class="row">
           <button class="btn ghost" id="copyBtn" type="button">기록 복사</button>
+          <button class="btn ghost" id="shareBtn" type="button">이미지</button>
           <button class="btn ghost" id="homeBtn" type="button">홈으로</button>
         </div>
       </div>
@@ -163,6 +172,23 @@ textarea.field{resize:vertical;min-height:8em}
     </div>
 
     <!-- 내 단어장 관리 (만들기·편집·삭제) -->
+    <!-- F-19 내 기록 -->
+    <div class="overlay" id="ovStats" hidden>
+      <h2>내 기록</h2>
+      <div class="stats">
+        <div class="wide">누적 정답률<b id="stTotal">-</b></div>
+        <div>데일리<b id="stDaily">-</b></div>
+        <div>무한 모드<b id="stEndless">-</b></div>
+      </div>
+      <div class="review"><span>최근 7일 정답률</span><div class="days" id="stDays"></div></div>
+      <div class="review"><span>자주 틀리는 단어</span><ul id="stWeak"></ul></div>
+      <p id="statsMsg" class="note" aria-live="polite"></p>
+      <div class="actions">
+        <button class="btn kr" id="reviewBtn" type="button" disabled>복습 START</button>
+        <button class="btn ghost" id="statsBack" type="button">홈으로</button>
+      </div>
+    </div>
+
     <div class="overlay" id="ovDecks" hidden>
       <h2>내 단어장</h2>
       <div class="review"><ul id="deckList"></ul></div>
