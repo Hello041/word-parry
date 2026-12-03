@@ -46,8 +46,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .guide.cue{color:#fff;font-size:1.15em;border-color:var(--gold);background:rgba(58,38,8,.92);box-shadow:0 0 0 2px rgba(255,226,138,.35)}
 @media (prefers-reduced-motion:no-preference){.guide.cue{animation:cuePulse .8s ease-in-out infinite alternate}}
 @keyframes cuePulse{to{box-shadow:0 0 0 5px rgba(255,226,138,.15)}}
-.overlay{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;
-  background:rgba(11,8,20,.82);text-align:center;padding:20px 18px;overflow-y:auto}
+.overlay{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:14px;
+  background:rgba(11,8,20,.82);text-align:center;padding:4.5em 18px 0;overflow-y:auto}
 .logo{font-family:var(--f-pixel);font-size:2.1em;color:var(--gold);text-shadow:0 3px 0 #7a2f4f;letter-spacing:.04em;margin:0}
 .seed{font-family:var(--f-pixel);font-size:.7em;color:var(--muted);letter-spacing:.08em}
 .overlay h2{margin:0;font-family:var(--f-head);font-weight:400;font-size:1.7em;text-wrap:balance}
@@ -60,7 +60,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .stats b{display:block;font-family:var(--f-pixel);font-size:1.15em;color:var(--fg);font-weight:400;margin-top:5px;font-variant-numeric:tabular-nums}
 .big{font-family:var(--f-pixel);font-size:2.4em;color:var(--gold)}
 .note{font-size:.85em!important;opacity:.8}
-.credit{font-size:.78em!important;line-height:1.5!important}#ovReady .credit{margin-top:auto} /* 출처는 맨 아래로 */.credit a{color:var(--muted)}
+.credit{font-size:.78em!important;line-height:1.5!important}.credit a{color:var(--muted)}
 .btn:disabled{opacity:.6;cursor:wait}
 .review{width:100%;max-width:24em;text-align:left;font-size:.9em;color:var(--muted)}
 .review ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:132px;overflow-y:auto}
@@ -77,6 +77,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .nick input{flex:1;min-width:0;font:1.05em var(--f-body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
 #copyField{width:90%;max-width:23em;font-size:.9em;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
 .row{display:flex;gap:8px}
+/* 모든 화면 공통: 버튼은 아래쪽 같은 자리. 주요 버튼(금색) 위, 보조 버튼(홈으로·취소) 아래. 내용이 길어 스크롤돼도 버튼은 바닥에 붙어 있다 */
+.actions{margin-top:auto;position:sticky;bottom:0;width:100%;max-width:18em;display:flex;flex-direction:column;gap:8px;padding:10px 0 2.5em;
+  background:linear-gradient(rgba(11,8,20,0),rgba(11,8,20,.95) 10px)}
+.actions .btn{width:100%;min-width:0;box-sizing:border-box}
+.actions .row .btn{flex:1}
 .sets{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;width:100%;max-width:24em}
 .sets button,.pick{font:700 .8em var(--f-body);background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:6px 0;cursor:pointer}
 .sets button[aria-pressed="true"],.pick[aria-pressed="true"]{background:var(--gold);color:#1a1424;border-color:var(--gold)}
@@ -102,16 +107,18 @@ textarea.field{resize:vertical;min-height:8em}
     <div class="guide" id="guide" hidden aria-live="polite"></div>
 
     <div class="overlay" id="ovReady">
-      <h1 class="logo">WORD PARRY</h1>
+      <h1 class="logo" style="margin-top:auto">WORD PARRY</h1>
       <span class="seed" id="seedLabel">DAILY #----</span>
-      <h2>뜻에 맞는 단어만 베어내세요</h2>
-      <button class="btn" id="startBtn" type="button">START</button>
-      <div class="row">
-        <button class="btn ghost" id="endlessHome" type="button">무한 모드</button>
-        <button class="btn ghost" id="deckHome" type="button">내 단어장</button>
-      </div>
-      <button class="btn ghost" id="tutBtn" type="button">튜토리얼 다시 하기</button>
+      <h2 style="margin-top:1em">뜻에 맞는 단어만 베어내세요</h2>
       <p id="bestReady"></p>
+      <div class="actions">
+        <button class="btn" id="startBtn" type="button">START</button>
+        <div class="row">
+          <button class="btn ghost" id="endlessHome" type="button">무한 모드</button>
+          <button class="btn ghost" id="deckHome" type="button">내 단어장</button>
+        </div>
+        <button class="btn ghost" id="tutBtn" type="button">튜토리얼 다시 하기</button>
+      </div>
       <p class="note credit">단어: <a href="https://newgeneralservicelist.com/toeic-service-list" target="_blank" rel="noopener">TOEIC Service List</a> (Browne &amp; Culligan), <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a> · 한글 뜻 추가<br>이펙트: <a href="https://github.com/patch-gg/pixelfx" target="_blank" rel="noopener">pixelfx</a> (MIT)</p>
     </div>
 
@@ -133,10 +140,14 @@ textarea.field{resize:vertical;min-height:8em}
         <input id="nickInput" maxlength="12" placeholder="닉네임 (2~12자)" aria-label="랭킹에 표시할 닉네임" autocomplete="off">
         <button class="btn ghost" type="submit">저장</button>
       </form>
-      <button class="btn" id="againBtn" type="button">AGAIN</button>
-      <button class="btn ghost" id="homeBtn" type="button">홈으로</button>
-      <button class="btn ghost" id="copyBtn" type="button">기록 복사</button>
       <input id="copyField" readonly hidden aria-label="복사할 기록">
+      <div class="actions">
+        <button class="btn" id="againBtn" type="button">AGAIN</button>
+        <div class="row">
+          <button class="btn ghost" id="copyBtn" type="button">기록 복사</button>
+          <button class="btn ghost" id="homeBtn" type="button">홈으로</button>
+        </div>
+      </div>
     </div>
 
     <!-- F-07 범위 선택: TSL 30세트 + 내 단어장 -->
@@ -145,8 +156,10 @@ textarea.field{resize:vertical;min-height:8em}
       <div class="sets" id="setGrid" role="group" aria-label="TSL 단어 세트"></div>
       <div class="review" id="rangeDecks" hidden><span>내 단어장</span><div class="picks" id="deckPick"></div></div>
       <p id="rangeMsg" class="note" aria-live="polite"></p>
-      <button class="btn" id="endlessBtn" type="button" disabled>START</button>
-      <button class="btn ghost" id="rangeBack" type="button">홈으로</button>
+      <div class="actions">
+        <button class="btn" id="endlessBtn" type="button" disabled>START</button>
+        <button class="btn ghost" id="rangeBack" type="button">홈으로</button>
+      </div>
     </div>
 
     <!-- 내 단어장 관리 (만들기·편집·삭제) -->
@@ -154,8 +167,10 @@ textarea.field{resize:vertical;min-height:8em}
       <h2>내 단어장</h2>
       <div class="review"><ul id="deckList"></ul></div>
       <p id="decksMsg" class="note" aria-live="polite"></p>
-      <button class="btn kr" id="newDeckBtn" type="button">+ 새 단어장</button>
-      <button class="btn ghost" id="decksBack" type="button">홈으로</button>
+      <div class="actions">
+        <button class="btn kr" id="newDeckBtn" type="button">+ 새 단어장</button>
+        <button class="btn ghost" id="decksBack" type="button">홈으로</button>
+      </div>
     </div>
 
     <!-- F-08 단어장 편집 -->
@@ -164,9 +179,13 @@ textarea.field{resize:vertical;min-height:8em}
       <input class="field" id="deckName" maxlength="30" placeholder="단어장 이름" aria-label="단어장 이름" autocomplete="off">
       <textarea class="field" id="deckText" rows="9" aria-label="단어 목록" placeholder="word, 뜻 (한 줄에 하나)"></textarea>
       <p id="deckMsg" class="note" aria-live="polite"></p>
-      <button class="btn" id="deckSave" type="button" disabled>저장</button>
-      <button class="btn ghost" id="deckDel" type="button" hidden>삭제</button>
-      <button class="btn ghost" id="deckCancel" type="button">취소</button>
+      <div class="actions">
+        <button class="btn kr" id="deckSave" type="button" disabled>저장</button>
+        <div class="row">
+          <button class="btn ghost" id="deckDel" type="button" hidden>삭제</button>
+          <button class="btn ghost" id="deckCancel" type="button">취소</button>
+        </div>
+      </div>
     </div>
   </div>
 </div>
