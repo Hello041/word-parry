@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "db:migrate": "node --env-file=.env scripts/migrate.js",
-    "db:seed": "node --env-file=.env scripts/seed-words.js"
+    "db:seed": "node --env-file=.env scripts/seed-words.js",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.0"

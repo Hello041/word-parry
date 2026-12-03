@@ -1,71 +1,70 @@
+import {scoreRun,mult as multOf} from './score.js';
 (function(){
 let W=192,H=108,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
-const DURATION=60,HIT_R=3,PERF_R=9,GOOD_R=18; // parry zones = distance (px) from the player's chest
-const SPEED={normal:62,normal2:62,fast:104,delay:58};
+const HIT_R=3,PERF_R=9,GOOD_R=18; // parry zones = distance (px) from the player's chest
+const LAPS=4,SHOT_SPEED=40; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',ghost:'#6fe3ff',blade:'#e8f1ff'};
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
 
-// ---- daily seed ----
-const d=new Date();
-const dateKey=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const seed=Number(dateKey.replace(/-/g,''));
-document.getElementById('seedLabel').textContent='DAILY #'+dateKey;
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const lerp=(a,b,x)=>a+(b-a)*x, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const shuffle=arr=>{for(let k=arr.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[arr[k],arr[j]]=[arr[j],arr[k]];}return arr;};
 
-// demo word set (picked for this demo, basic business English)
-const WORDS=[["deadline","마감 기한"],["invoice","송장"],["refund","환불"],["budget","예산"],["schedule","일정"],["receipt","영수증"],
-["hire","고용하다"],["apply","지원하다"],["delay","지연"],["purchase","구매하다"],["deliver","배달하다"],["attend","참석하다"],
-["cancel","취소하다"],["confirm","확인하다"],["contract","계약"],["discount","할인"],["employee","직원"],["launch","출시하다"],
-["profit","이익"],["require","요구하다"],["supply","공급"],["venue","장소"],["agenda","안건"],["approve","승인하다"],
-["branch","지점"],["client","고객"],["estimate","견적"],["expand","확장하다"],["inquiry","문의"],["invest","투자하다"],
-["notice","공지"],["recruit","채용하다"],["reserve","예약하다"],["revenue","수익"],["survey","설문조사"],["transfer","옮기다"],
-["warranty","품질 보증"],["update","갱신하다"],["complaint","불만"],["quote","견적을 내다"]];
-function newQuestion(){
-  const r=S.rng,i=Math.floor(r()*WORDS.length),[w,m]=WORDS[i];
-  const nDec=S.now>30?3:2,dec=[];while(dec.length<nDec){const j=Math.floor(r()*WORDS.length);if(j!==i&&!dec.includes(j))dec.push(j);}
-  const all=[{w,m,correct:true},...dec.map(j=>({w:WORDS[j][0],m:WORDS[j][1],correct:false}))];
-  for(let k=all.length-1;k>0;k--){const j=Math.floor(r()*(k+1));[all[k],all[j]]=[all[j],all[k]];}
-  const dd=Math.min(1,S.now/55),qn=S.qn++;let base=r()*Math.PI*2;
-  all.forEach((o,k)=>{base+=1.5+r()*1.4;S.attacks.push({kind:'normal',word:o.w,mean:o.m,correct:o.correct,qid:qn,tut:qn<2&&o.correct,
-    spawn:S.now+0.8+k*0.6,speed:38*(1+0.3*dd)*(qn<2?0.8:1),ang:base,R:40+r()*8,state:'fly',fired:false,placed:false,alive:true,fade:-1,paused:-1});});
-  S.q={w,m,qid:qn};
+// ---- F-12 오늘의 단어 (서버) ----
+let DAILY=null; // {date, words:[{id, word, meaning}]}
+async function loadDaily(){
+  const b=document.getElementById('startBtn');if(b.disabled)return;b.disabled=true;b.textContent='LOADING';
+  try{const r=await fetch('/api/daily');if(!r.ok)throw new Error(r.status);DAILY=await r.json();
+    document.getElementById('seedLabel').textContent='DAILY #'+DAILY.date;b.textContent='START';showReadyBest();}
+  catch(e){b.textContent='다시 시도';document.getElementById('bestReady').textContent='오늘의 단어를 불러오지 못했어요. 네트워크를 확인해 주세요.';}
+  b.disabled=false;
 }
+
+// ---- F-05 출제 순서: 한 바퀴에 10개를 무작위로, 4바퀴. 틀린 단어는 같은 바퀴 끝에 한 번 더 ----
+function nextWord(){
+  while(!S.order.length){if(S.lap>=LAPS)return null;S.lap++;S.order=shuffle(S.words.slice());S.again=new Set();}
+  return S.order.shift();
+}
+function requeue(){ // 이번 문제를 틀렸을 때, 같은 바퀴에서 한 번만 다시 낸다
+  const q=S.q;if(!q||q.bad)return;q.bad=true;
+  if(!S.again.has(q.w)){S.again.add(q.w);S.order.push(q.item);S.qTotal++;}
+}
+function newQuestion(){
+  const it=nextWord();if(!it)return false;
+  const nDec=S.lap>LAPS/2?3:2; // F-02 진행도 절반 이후 함정 3개
+  const dec=shuffle(S.words.filter(x=>x!==it)).slice(0,nDec);
+  const all=shuffle([{w:it.word,m:it.meaning,correct:true},...dec.map(x=>({w:x.word,m:x.meaning,correct:false}))]);
+  const qn=S.qn++;let base=Math.random()*Math.PI*2;
+  all.forEach((o,k)=>{base+=1.5+Math.random()*1.4;S.attacks.push({kind:'normal',word:o.w,mean:o.m,correct:o.correct,qid:qn,tut:qn<2&&o.correct,
+    spawn:S.now+0.8+k*0.6,speed:SHOT_SPEED,ang:base,R:40+Math.random()*8,state:'fly',fired:false,placed:false,alive:true,fade:-1,paused:-1});});
+  S.q={w:it.word,m:it.meaning,qid:qn,item:it,bad:false};
+  return true;
+}
+// 판 기록 한 줄을 남기고 점수·콤보를 공용 함수로 다시 계산 (F-04, F-13)
+function logEv(result,extra){
+  S.events.push({word:S.q?S.q.w:null,result,t:Math.round(S.now*1000),lap:S.lap,...extra});
+  const r=scoreRun(S.events);S.score=r.score;S.combo=r.combo;S.maxCombo=r.maxCombo;
+}
+function showPair(bad){if(S.q)S.pair={w:S.q.w,m:S.q.m,bad,t:0,dur:bad?1.2:0.5};} // F-03
 function solved(a){ // the right word was cut or missed: clear its decoys, queue the next meaning
   for(const b of S.attacks)if(b.qid===a.qid&&b!==a&&b.state==='fly'){flyStop(b);b.state='done';b.fade=0;if(b.fired){const q=orbPos(b);puff(q.x,q.y,3);}}
-  S.q=null;S.nextQAt=S.now+0.6;
+  S.q=null;S.answered++;S.nextQAt=S.now+0.6;
 }
 function wrongCut(a){
   flyStop(a);const op=orbPos(a);a.state='done';a.fade=0;puff(op.x,op.y,4);
   if(S.q)S.review.push({w:S.q.w,m:S.q.m,note:a.word+' 베어버림'});
-  S.hearts--;S.hits++;S.combo=0;S.hurt=0;S.freeze=S.hearts<=0?0.25:0.1;shake(0.25,3);
-  flashes([{c:C.red,t:0.06},{c:'#000000',t:0.05}]);popText('WRONG',S.p.x,S.p.y+16,C.red);sfx.hit();
+  logEv('wrong',{cut:a.word});showPair(true);requeue();
+  S.wrongN++;S.hits++;S.hurt=0;S.freeze=0.1;shake(0.25,3);
+  flashes([{c:C.red,t:0.06},{c:'#000000',t:0.05}]);popText('WRONG',S.p.x,S.p.y+16,C.red);sfx.wrong();
   const dir=Math.atan2(op.y-(S.p.y-5),op.x-S.p.x);S.pose={n:'follow',t:0,dir};S.cooldown=0.25;
-  if(S.hearts<=0)finish(false);
-}
-function makeSchedule(){
-  const r=mulberry32(seed),list=[];let t=1.8,lastAng=r()*Math.PI*2;
-  const add=(kind,spawn,dd)=>{lastAng+=1.2+r()*3.9;const tut=list.length<3;list.push({kind,spawn,tut,speed:SPEED[kind]*(1+0.2*dd)*(tut?0.7:1),ang:lastAng,R:38+r()*10,state:'fly',fired:false,placed:false,alive:true,fade:-1,paused:-1});};
-  while(t<DURATION-1.5){
-    const dd=Math.min(1,t/55),k=r();
-    let kind='normal';
-    if(t>8&&k<0.22+0.1*dd)kind='fast';
-    else if(t>18&&k<0.36+0.1*dd)kind='delay';
-    else if(t>13&&k<0.5+0.1*dd)kind='double';
-    add(kind==='double'?'normal':kind,t,dd);
-    if(kind==='double'){t+=0.3;add('normal2',t,dd);}
-    t+=lerp(1.3,0.62,dd)*(0.85+r()*0.4);
-  }
-  return list;
 }
 
 // ---- storage ----
 function load(k){try{return Number(localStorage.getItem(k))||0}catch(e){return 0}}
 function save(k,v){try{localStorage.setItem(k,String(v))}catch(e){}}
-const BEST_KEY='wordparry-best-'+dateKey;
-function showReadyBest(){const b=load(BEST_KEY);document.getElementById('bestReady').textContent=b?('오늘 내 최고 기록 '+b.toLocaleString()+'점'):'';}
-showReadyBest();
+const bestKey=()=>'wordparry-best-'+(DAILY?DAILY.date:'');
+function showReadyBest(){const b=load(bestKey());document.getElementById('bestReady').textContent=b?('오늘 내 최고 기록 '+b.toLocaleString()+'점'):'';}
 
 // ---- sound ----
 let ac=null,muted=false;
@@ -85,6 +84,7 @@ const sfx={
   pop(){tone(240,0.1,'square',0.06,0.6);noise(0.08,0.1,600)},
   whiff(){noise(0.07,0.08,3000);tone(300,0.06,'sine',0.04,0.6)},
   hit(){tone(140,0.25,'sawtooth',0.16,0.4);noise(0.18,0.25,200)},
+  wrong(){tone(220,0.16,'square',0.09,0.8);setTimeout(()=>tone(165,0.24,'square',0.09,0.8),110)}, // 오답 베기: 놓침(hit)과 다른 '삐-빅' 버저 (F-01)
   soul(){tone(1760+Math.random()*400,0.05,'sine',0.025)},
   tell(){tone(520,0.05,'sine',0.035)},
   // enemy firing: each shot type has its own voice
@@ -188,12 +188,13 @@ function glow(x,y,r,col,a){o.save();o.globalCompositeOperation='lighter';o.globa
 
 // ---- state ----
 let S;
-function reset(){stopAllFly();S={state:'ready',now:0,attacks:[],rng:mulberry32(seed),qn:0,q:null,nextQAt:1.2,review:[],correctN:0,score:0,combo:0,maxCombo:0,hearts:3,perfect:0,good:0,hits:0,
+function reset(){stopAllFly();S={state:'ready',now:0,attacks:[],qn:0,q:null,nextQAt:1.2,review:[],correctN:0,score:0,combo:0,maxCombo:0,perfect:0,good:0,hits:0,
+  words:DAILY?DAILY.words:[],lap:0,order:[],again:new Set(),qTotal:LAPS*(DAILY?DAILY.words.length:10),answered:0,wrongN:0,missN:0,events:[],pair:null,
   freeze:0,queued:false,cooldown:0,p:{x:CX,y:CY,face:1},dash:null,knock:null,after:[],slashes:[],swings:[],parts:[],souls:[],texts:[],rings:[],
   hurt:9,shakeT:0,shakeAmp:0,shakeDur:0,flash:0,flashCol:C.white,flashSeq:[],fx:[],fxSeed:1,smoke:[],stars:[],pose:{n:'idle',t:9,dir:0},tapHint:false,endT:0,told:new Set()};}
 reset();setup();new ResizeObserver(requestSetup).observe(document.getElementById('stage'));
 
-const mult=()=>1+Math.min(6,Math.floor(S.combo/5))*0.5;
+const mult=()=>multOf(S.combo);
 // pixelfx one-shots (hit marks keep animating through hitstop)
 function spawnFx(name,o){if(!PFX)return;S.fxSeed+=7;o.seed=S.fxSeed;try{S.fx.push(PFX.createFx(PFX.fx[name],o));}catch(e){}}
 // flash that alternates light and dark so it keeps contrast
@@ -227,16 +228,16 @@ function press(){
   const c=chest();
   for(const a of S.attacks)if(a.state==='fly'&&a.fired){const dd=Math.hypot(a.x-c.x,a.y-c.y);if(dd<bd){bd=dd;best=a}}
   if(best&&bd<=GOOD_R&&!best.correct)wrongCut(best);
-  else if(best&&bd<=PERF_R){counter(best);S.correctN++;solved(best);}
-  else if(best&&bd<=GOOD_R){deflect(best);S.correctN++;solved(best);}
-  else{S.cooldown=0.3;S.combo=0;sfx.whiff();S.pose={n:'follow',t:0,dir:S.p.face>0?0:Math.PI};S.swings.push({x:S.p.x,y:S.p.y-5,dir:S.p.face>0?0:Math.PI,t:0,c:'#9d94b8'});popText('MISS',S.p.x,S.p.y+16,'#9d94b8');}
+  else if(best&&bd<=PERF_R){logEv('perfect');showPair(false);counter(best);S.correctN++;solved(best);}
+  else if(best&&bd<=GOOD_R){logEv('good');showPair(false);deflect(best);S.correctN++;solved(best);}
+  else{logEv('whiff');S.cooldown=0.3;sfx.whiff();S.pose={n:'follow',t:0,dir:S.p.face>0?0:Math.PI};S.swings.push({x:S.p.x,y:S.p.y-5,dir:S.p.face>0?0:Math.PI,t:0,c:'#9d94b8'});popText('WHIFF',S.p.x,S.p.y+16,'#9d94b8');}
 }
 function finishDash(){const D=S.dash;if(!D)return;S.p.x=D.tx;S.p.y=D.ty;S.dash=null;contact(D.a);}
 function counter(a){
   flyStop(a);
   if(S.dash)finishDash();
   const op=orbPos(a);a.state='done';
-  S.combo++;S.maxCombo=Math.max(S.maxCombo,S.combo);S.perfect++;S.score+=Math.round(100*mult());
+  S.perfect++;
   S.freeze=0.06;shake(0.1,1.5);
   S.rings.push({x:op.x,y:op.y,t:0,c:C.gold});sparks(op.x,op.y,6,[C.gold,C.white],55);S.stars.push({x:op.x,y:op.y,t:0});
   popText('PERFECT',S.p.x,S.p.y+16,C.gold);sfx.parry();
@@ -256,7 +257,7 @@ function contact(a){
 function deflect(a){
   flyStop(a);
   const op=orbPos(a);a.state='reflect';a.rt=0;a.rx=op.x;a.ry=op.y;
-  S.combo++;S.maxCombo=Math.max(S.maxCombo,S.combo);S.good++;S.score+=Math.round(40*mult());
+  S.good++;
   S.freeze=0.05;shake(0.1,1.2);
   const dir=Math.atan2(op.y-(S.p.y-5),op.x-S.p.x);S.p.face=Math.cos(dir)>=0?1:-1;
   spawnFx('spark',{x:op.x,y:op.y+4,height:4,flip:Math.cos(dir)<0,palette:GOLD_RAMP});S.pose={n:'strike',t:0,dir};
@@ -267,14 +268,14 @@ function deflect(a){
 function getHit(a){
   if(!a.correct){flyStop(a);const q=orbPos(a);a.state='done';a.fade=0;puff(q.x,q.y,3);return;}
   if(S.q)S.review.push({w:S.q.w,m:S.q.m,note:'놓침'});
+  logEv('miss');showPair(true);requeue();
   flyStop(a);
   const op=orbPos(a);a.state='done';a.fade=0;
-  S.hearts--;S.hits++;S.combo=0;S.hurt=0;S.freeze=S.hearts<=0?0.25:0.12;shake(S.hearts<=0?0.45:0.3,4);
-  flashes(S.hearts<=0?[{c:C.white,t:0.05},{c:'#000000',t:0.06},{c:C.red,t:0.1}]:[{c:C.red,t:0.06},{c:'#000000',t:0.05}]);
+  S.missN++;S.hits++;S.hurt=0;S.freeze=0.12;shake(0.3,4);
+  flashes([{c:C.red,t:0.06},{c:'#000000',t:0.05}]);
   const dir=Math.atan2(S.p.y-5-op.y,S.p.x-op.x);S.knock={vx:Math.cos(dir)*70,vy:Math.sin(dir)*50,t:0,dur:0.14};
-  spawnFx('spark',{x:S.p.x,y:S.p.y-1,height:4,flip:Math.cos(dir)<0});popText('HIT',S.p.x,S.p.y+16,C.red);sfx.hit();
+  spawnFx('spark',{x:S.p.x,y:S.p.y-1,height:4,flip:Math.cos(dir)<0});popText('MISS',S.p.x,S.p.y+16,C.red);sfx.hit();
   solved(a);
-  if(S.hearts<=0)finish(false);
 }
 function finish(clear){if(S.state!=='play')return;S.state='ending';S.endT=clear?0.5:0.8;S.clear=clear;}
 
@@ -285,7 +286,7 @@ function update(dt){
   if(S.freeze>0){S.freeze-=dt;if(S.freeze<=0&&S.queued){S.queued=false;press();}return;}
   if(S.state==='ending'){S.endT-=dt;if(S.endT<=0)showResults();}
   if(S.state!=='play'&&S.state!=='ending')return;
-  if(S.state==='play'){S.now+=dt;if(S.now>=DURATION){S.now=DURATION;finish(true);}}
+  if(S.state==='play')S.now+=dt;
   S.cooldown-=dt;S.hurt+=dt;S.pose.t+=dt;
   const p=S.p;
   // dash
@@ -295,7 +296,7 @@ function update(dt){
   else if(S.knock){const N=S.knock;N.t+=dt;const f=1-N.t/N.dur;p.x+=N.vx*dt*f;p.y+=N.vy*dt*f;if(N.t>=N.dur)S.knock=null;}
   else{p.x+=(CX-p.x)*Math.min(1,dt*0.5);p.y+=(CY-p.y)*Math.min(1,dt*0.5);}
   p.x=clamp(p.x,AX0+4,AX1-4);p.y=clamp(p.y,AY0+8,AY1);afterTick(dt);
-  if(S.state==='play'&&!S.q&&S.now>=S.nextQAt)newQuestion();
+  if(S.state==='play'&&!S.q&&S.now>=S.nextQAt&&!newQuestion())finish(true); // 모든 문제를 냈으면 결과로 (F-05)
   // attacks
   for(const a of S.attacks){
     if(!a.placed&&S.now>a.spawn-0.75){placeEnemy(a);if(S.state==='play')sfx.summon(a.kind);}
@@ -333,6 +334,7 @@ function fxTick(dt){
   for(const s of S.swings)s.t+=dt;S.swings=S.swings.filter(s=>s.t<0.12);
   for(const t of S.texts)t.t+=dt;S.texts=S.texts.filter(t=>t.t<0.6);
   for(const r of S.rings)r.t+=dt;S.rings=S.rings.filter(r=>r.t<0.25);
+  if(S.pair&&(S.pair.t+=dt)>=S.pair.dur)S.pair=null;
 }
 function afterTick(dt){for(const a of S.after)a.t+=dt;S.after=S.after.filter(a=>a.t<0.22);}
 
@@ -439,7 +441,8 @@ function render(){
   for(const st of S.stars){const k=st.t/0.18,r=Math.round(lerp(3,6,k));o.globalAlpha=1-k;o.fillStyle=C.white;
     o.fillRect(Math.round(st.x)-r,Math.round(st.y),r*2+1,1);o.fillRect(Math.round(st.x),Math.round(st.y)-r,1,r*2+1);o.fillStyle=C.gold;o.fillRect(Math.round(st.x)-1,Math.round(st.y)-1,3,3);px(st.x,st.y,C.white);}o.globalAlpha=1;
   if(S.flash>0){o.globalAlpha=S.flashCol==='#000000'?0.45:0.3;o.fillStyle=S.flashCol;o.fillRect(0,0,W,H);o.globalAlpha=1;}
-  o.fillStyle='rgba(0,0,0,0.5)';o.fillRect(0,H-2,W,2);o.fillStyle=S.now>DURATION-10?C.fast:C.gold;o.fillRect(0,H-2,Math.round(W*(1-S.now/DURATION)),2);
+  // 남은 문제 막대 (마지막 바퀴는 분홍)
+  o.fillStyle='rgba(0,0,0,0.5)';o.fillRect(0,H-2,W,2);o.fillStyle=S.lap>=LAPS?C.fast:C.gold;o.fillRect(0,H-2,Math.round(W*(1-S.answered/S.qTotal)),2);
 
   ctx.imageSmoothingEnabled=false;
   let sx=0,sy=0;if(S.shakeT>0){const k=S.shakeAmp*clamp(S.shakeT/(S.shakeDur||S.shakeT),0,1);sx=Math.round((Math.random()*2-1)*k);sy=S.shakeAmp<2?0:Math.round((Math.random()*2-1)*k*0.6);}
@@ -459,7 +462,14 @@ function render(){
     if(S.p.y-24<AY0-4)Y=(S.p.y+11+sy)*K;
     ctx.fillStyle='rgba(11,8,20,0.9)';ctx.strokeStyle=C.gold;ctx.lineWidth=Math.max(1,K*0.5);
     ctx.beginPath();if(ctx.roundRect)ctx.roundRect(X-pw/2,Y-ph/2,pw,ph,K*2);else ctx.rect(X-pw/2,Y-ph/2,pw,ph);ctx.fill();ctx.stroke();
-    ctx.fillStyle=C.white;ctx.fillText(S.q.m,X,Y+K*0.4);}}
+    ctx.fillStyle=C.white;ctx.fillText(S.q.m,X,Y+K*0.4);}
+   // F-03 단어=뜻 짝: 주인공 아래(말풍선은 위)라 겹치지 않음. 틀리면 빨간 테두리로 더 길게
+   if(S.pair&&S.state==='play'){const P=S.pair,txt=P.w+' = '+P.m;ctx.globalAlpha=Math.min(1,(P.dur-P.t)/0.15);
+    ctx.font='700 '+Math.round(5*K)+'px "Noto Sans KR", sans-serif';
+    const pw=ctx.measureText(txt).width+K*6,ph=K*8,X=clamp((S.p.x+sx)*K,pw/2+K,W*K-pw/2-K),Y=Math.min((S.p.y+25+sy)*K,(H-6)*K);
+    ctx.fillStyle='rgba(11,8,20,0.92)';ctx.strokeStyle=P.bad?C.red:C.gold;ctx.lineWidth=Math.max(1,K*(P.bad?0.8:0.5));
+    ctx.beginPath();if(ctx.roundRect)ctx.roundRect(X-pw/2,Y-ph/2,pw,ph,K*1.5);else ctx.rect(X-pw/2,Y-ph/2,pw,ph);ctx.fill();ctx.stroke();
+    ctx.fillStyle=P.bad?'#ffb3b3':C.gold;ctx.fillText(txt,X,Y+K*0.3);ctx.globalAlpha=1;}}
   for(const tx of S.texts){ctx.globalAlpha=1-tx.t/0.6;ctx.font=(tx.s==='PERFECT'?6:5)*K+'px "Press Start 2P", monospace';
     const y=(tx.y-tx.t*16)*K;ctx.fillStyle='#0b0814';ctx.fillText(tx.s,tx.x*K+K*0.6,y+K*0.6);ctx.fillStyle=tx.c;ctx.fillText(tx.s,tx.x*K,y);}
   ctx.globalAlpha=1;
@@ -470,16 +480,16 @@ function render(){
 // ---- HUD ----
 const el=id=>document.getElementById(id);
 let lastHud='';
-function hud(){const s=S.score.toLocaleString(),c=S.combo+' ×'+mult(),tt=Math.max(0,DURATION-S.now).toFixed(1),h='♥'.repeat(Math.max(0,S.hearts))+'♡'.repeat(3-Math.max(0,S.hearts));
-  const key=s+c+tt+h;if(key===lastHud)return;lastHud=key;el('score').textContent=s;el('combo').textContent=c;el('time').textContent=tt;el('hearts').textContent=h;}
+function hud(){const s=S.score.toLocaleString(),c=S.combo+' ×'+mult(),lp=Math.max(1,S.lap)+'/'+LAPS;
+  const key=s+c+lp;if(key===lastHud)return;lastHud=key;el('score').textContent=s;el('combo').textContent=c;el('lap').textContent=lp;}
 
 // ---- flow ----
-function start(){audio();if(pendingSetup)setup();reset();S.p.x=CX;S.p.y=CY;S.state='play';el('ovReady').hidden=true;el('ovOver').hidden=true;el('copyField').hidden=true;el('copyBtn').textContent='기록 복사';lastHud='';}
+function start(){if(!DAILY){loadDaily();return;}audio();if(pendingSetup)setup();reset();S.p.x=CX;S.p.y=CY;S.state='play';el('ovReady').hidden=true;el('ovOver').hidden=true;el('copyField').hidden=true;el('copyBtn').textContent='기록 복사';lastHud='';}
 let overAt=0;
 function showResults(){
   S.state='over';stopAllFly();overAt=performance.now();if(pendingSetup)setup();
-  const best=Math.max(load(BEST_KEY),S.score);save(BEST_KEY,best);
-  el('overTitle').textContent=S.clear?'60초 완주!':'쓰러졌다…';
+  const best=Math.max(load(bestKey()),S.score);save(bestKey(),best);
+  el('overTitle').textContent='데일리 완주! ('+S.answered+'문제)';
   el('finalScore').textContent=S.score.toLocaleString();
   el('sPerfect').textContent=S.perfect;el('sGood').textContent=S.correctN;
   {const rv=el('review');rv.textContent='';const seen=new Set(),items=S.review.filter(x=>!seen.has(x.w)&&seen.add(x.w)).slice(0,8);
@@ -491,7 +501,7 @@ function showResults(){
 el('startBtn').addEventListener('click',start);
 el('againBtn').addEventListener('click',()=>{if(performance.now()-overAt>400)start()});
 el('copyBtn').addEventListener('click',()=>{
-  const txt='WORD PARRY · '+dateKey+' 챌린지 · '+S.score.toLocaleString()+'점 · 맞힌 단어 '+S.correctN+' · PERFECT '+S.perfect;
+  const txt='WORD PARRY · '+DAILY.date+' 데일리 · '+S.score.toLocaleString()+'점 · 맞힌 단어 '+S.correctN+' · PERFECT '+S.perfect;
   const fb=()=>{const f=el('copyField');f.hidden=false;f.value=txt;f.select();el('copyBtn').textContent='직접 복사하세요';};
   try{navigator.clipboard.writeText(txt).then(()=>{el('copyBtn').textContent='복사됨';},fb);}catch(e){fb();}
 });
@@ -505,6 +515,7 @@ window.addEventListener('keydown',e=>{
   else if(S.state==='over'&&performance.now()-overAt>500)start();
 });
 
+loadDaily();
 let last=performance.now();
 function loop(t){const dt=Math.min(0.05,(t-last)/1000);last=t;update(dt);render();hud();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);

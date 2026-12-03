@@ -52,6 +52,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .stats b{display:block;font-family:var(--f-pixel);font-size:13px;color:var(--fg);font-weight:400;margin-top:5px;font-variant-numeric:tabular-nums}
 .big{font-family:var(--f-pixel);font-size:clamp(24px,8vw,36px);color:var(--gold)}
 .note{font-size:11px!important;opacity:.8}
+.credit{font-size:10px!important;line-height:1.5!important}.credit a{color:var(--muted)}
+.btn:disabled{opacity:.6;cursor:wait}
 .review{width:min(320px,100%);text-align:left;font-size:12px;color:var(--muted)}
 .review ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:132px;overflow-y:auto}
 .review li{display:flex;gap:8px;align-items:baseline;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px;min-width:0}
@@ -71,8 +73,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
     <div class="hud">
       <div class="cell"><small>점수</small><b id="score">0</b></div>
       <div class="cell"><small>콤보</small><b id="combo">0 ×1</b></div>
-      <div class="cell"><small>시간</small><b id="time">60.0</b></div>
-      <div class="cell"><small>체력</small><b id="hearts">♥♥♥</b></div>
+      <div class="cell"><small>바퀴</small><b id="lap">1/4</b></div>
       <button id="mute" type="button" aria-label="소리 끄기">♪</button>
     </div>
 
@@ -80,10 +81,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
       <h1 class="logo">WORD PARRY</h1>
       <span class="seed" id="seedLabel">DAILY #----</span>
       <h2>뜻에 맞는 단어만 베어내세요</h2>
-      <p>주인공 머리 위에 한글 뜻이 뜹니다. 그 뜻의 영어 단어가 원 안에 들어오면 탭. 다른 단어는 그냥 흘려보내세요. 틀린 단어를 베거나 정답을 놓치면 체력이 줄어요.</p>
+      <p>주인공 머리 위에 한글 뜻이 뜹니다. 그 뜻의 영어 단어가 원 안에 들어오면 탭. 다른 단어는 그냥 흘려보내세요. 오늘의 단어 10개가 4바퀴 나오고, 틀린 단어는 그 바퀴 끝에 한 번 더 나와요.</p>
       <button class="btn" id="startBtn" type="button">START</button>
       <p id="bestReady"></p>
-      <p class="note">오늘 날짜로 출제 순서가 정해져 모두 같은 단어를 겨룹니다. 데모 단어 40개, 기록은 이 기기에만 저장돼요.</p>
+      <p class="note">오늘의 단어는 날짜마다 모두 같아요.</p>
+      <p class="note credit">단어: <a href="https://newgeneralservicelist.com/toeic-service-list" target="_blank" rel="noopener">TOEIC Service List</a> (Browne &amp; Culligan), <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a> · 한글 뜻 추가<br>이펙트: <a href="https://github.com/patch-gg/pixelfx" target="_blank" rel="noopener">pixelfx</a> (MIT)</p>
     </div>
 
     <div class="overlay" id="ovOver" hidden>
@@ -103,6 +105,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
   </div>
 </div>
 <script src="js/pixelfx.js"></script>
-<script src="js/game.js"></script>
+<script type="module" src="js/game.js"></script>
 </body>
 </html>
