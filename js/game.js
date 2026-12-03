@@ -526,7 +526,7 @@ const WEIGHTS=(()=>{try{return JSON.parse(lsGet('wp-weights'))||{}}catch(e){retu
 const DEVICE=lsGet('wp-device')||(()=>{const id=crypto.randomUUID();lsSet('wp-device',id);return id;})();
 async function api(path,opt={}){
   const r=await fetch(path,{...opt,headers:{'Content-Type':'application/json','X-Device-Id':DEVICE}});
-  if(!r.ok)throw new Error(path+' '+r.status);return r.json();
+  if(!r.ok)throw Object.assign(new Error(path+' '+r.status),{status:r.status});return r.json();
 }
 
 // ---- flow ----
@@ -578,7 +578,8 @@ async function submitRun(){
     if(lastRun.mode!=='daily'){el('saveMsg').textContent='기록을 저장했어요';return;}
     el('saveMsg').textContent=r.counted?'오늘의 랭킹에 반영됐어요':'연습 판, 랭킹 미반영 (랭킹은 하루 첫 판만)';
     loadRanking();}
-  catch(e){el('saveMsg').textContent='';el('retrySave').hidden=false;} // F-10: 저장 실패해도 결과는 그대로
+  catch(e){if(e.status===422){el('saveMsg').textContent='기록이 올바르지 않아 저장하지 않았어요';return;} // F-13 거절은 다시 보내도 같음
+    el('saveMsg').textContent='';el('retrySave').hidden=false;} // F-10: 저장 실패해도 결과는 그대로
 }
 async function loadRanking(){ // F-14
   try{const r=await api('/api/ranking?date='+DAILY.date),ol=el('rankList');ol.textContent='';

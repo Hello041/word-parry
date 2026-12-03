@@ -2,6 +2,7 @@
 // 브라우저는 점수를 보내지 않는다. 서버가 문제별 기록으로 점수를 다시 계산해 저장한다.
 import { sql, kstDate, deviceId, fail } from './_lib.js';
 import { scoreRun } from '../js/score.js';
+import { checkRun } from './_check.js';
 
 const MODES = ['daily', 'endless', 'tutorial'];
 const RESULTS = ['perfect', 'good', 'wrong', 'miss', 'whiff'];
@@ -13,7 +14,7 @@ export default async function handler(req, res) {
   if (!dev) return fail(res, 400, 'device');
   const b = req.body || {};
 
-  // 입력 검증 (신뢰 경계). 거절 규칙(데일리 단어·문제 수·판정 간격)은 7단계에서 추가
+  // 입력 검증 (신뢰 경계). 형식이 틀리면 400, 형식은 맞지만 게임에서 나올 수 없는 기록이면 422
   if (!MODES.includes(b.mode)) return fail(res, 400, 'mode');
   const events = Array.isArray(b.events) ? b.events : null;
   if (!events || events.length === 0 || events.length > 1000) return fail(res, 400, 'events');
@@ -32,6 +33,10 @@ export default async function handler(req, res) {
 
   const { score } = scoreRun(events);
   try {
+    // F-13 거절 규칙: 데일리 단어, 문제 수, 판정 간격
+    const daily = b.mode === 'daily' ? (await sql`select w.word from daily_words d join words w on w.id = d.word_id where d.date = ${date}`).map(r => r.word) : [];
+    const bad = checkRun(b.mode, events, daily);
+    if (bad) return fail(res, 422, bad);
     await sql`insert into users (device_id) values (${dev}) on conflict do nothing`;
     // F-14 기기·날짜당 첫 데일리 판만 랭킹 반영 (고유 인덱스 runs_one_counted가 최종 보증)
     // 판과 문제별 기록을 한 문장으로 저장해서, 하나만 들어가고 하나는 빠지는 일이 없게 한다
