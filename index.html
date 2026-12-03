@@ -23,58 +23,59 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--fg);font:14px var(--f-body);overflow:hidden;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
   -webkit-tap-highlight-color:transparent;overscroll-behavior:none;touch-action:manipulation}
-/* PC에서도 폰과 같은 세로 비율로: 넓은 화면에서 경기장이 가로로 늘어나 확대돼 보이고, 기기마다 적과의 거리가 달라지는 것을 막는다 */
-.app{height:100%;max-width:min(960px,calc((100vh - 16px)*0.6));max-width:min(960px,calc((100dvh - 16px)*0.6));margin:0 auto;padding-block:8px;display:flex;flex-direction:column;box-sizing:border-box}
-.stage{position:relative;flex:1;min-height:0;border:2px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg);
+/* F-17 고정 비율: 경기장은 모든 기기에서 112×200(약 9:16) 논리 크기. 화면에 들어가는 가장 큰 크기로 확대만 달라진다 (랭킹 공정성) */
+.app{height:100%;padding-block:8px;container-type:size;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.stage{position:relative;flex:none;box-sizing:border-box;aspect-ratio:112/200;height:min(100cqh,100cqw*200/112);
+  /* 글자 기준 크기 = 경기장 폭/28 (폰 약 13px, PC 약 17px). 아래 글자 크기는 전부 em이라 경기장과 같이 커진다 */
+  font-size:max(11px,min(100cqw/28,100cqh*112/200/28));word-break:keep-all;overflow-wrap:break-word;border:2px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg);
   touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;display:block}
 
 .hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:6px;padding:8px 8px 18px;
   background:linear-gradient(rgba(11,8,20,.85),rgba(11,8,20,0));pointer-events:none;z-index:2}
 .hud .cell{flex:1;min-width:0}
-.hud small{display:block;font-size:10px;color:var(--muted);letter-spacing:.08em;margin-bottom:3px;white-space:nowrap}
-.hud b{display:block;font-family:var(--f-pixel);font-size:clamp(10px,3.2vw,14px);font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.hud small{display:block;font-size:.75em;color:var(--muted);letter-spacing:.08em;margin-bottom:3px;white-space:nowrap}
+.hud b{display:block;font-family:var(--f-pixel);font-size:1em;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}
 #hearts{color:var(--fast)}
-#mute{pointer-events:auto;flex:none;font-family:var(--f-pixel);font-size:9px;background:rgba(20,17,34,.8);color:var(--muted);
+#mute{pointer-events:auto;flex:none;font-family:var(--f-pixel);font-size:.7em;background:rgba(20,17,34,.8);color:var(--muted);
   border:1px solid var(--line);border-radius:4px;width:34px;height:34px;cursor:pointer;padding:0}
 #mute:focus-visible,.btn:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 
-.guide{position:absolute;top:52px;left:8px;right:8px;z-index:2;pointer-events:none;text-align:center;font:700 13px var(--f-body);
+.guide{position:absolute;top:4em;left:8px;right:8px;z-index:2;pointer-events:none;text-align:center;font:700 1em var(--f-body);
   color:var(--gold);background:rgba(11,8,20,.8);border:1px solid var(--line);border-radius:6px;padding:8px 10px;text-wrap:balance}
-.guide.cue{color:#fff;font-size:15px;border-color:var(--gold);background:rgba(58,38,8,.92);box-shadow:0 0 0 2px rgba(255,226,138,.35)}
+.guide.cue{color:#fff;font-size:1.15em;border-color:var(--gold);background:rgba(58,38,8,.92);box-shadow:0 0 0 2px rgba(255,226,138,.35)}
 @media (prefers-reduced-motion:no-preference){.guide.cue{animation:cuePulse .8s ease-in-out infinite alternate}}
 @keyframes cuePulse{to{box-shadow:0 0 0 5px rgba(255,226,138,.15)}}
 .overlay{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;
   background:rgba(11,8,20,.82);text-align:center;padding:20px 18px;overflow-y:auto}
-.logo{font-family:var(--f-pixel);font-size:clamp(22px,7vw,34px);color:var(--gold);text-shadow:0 3px 0 #7a2f4f;letter-spacing:.04em;margin:0}
-.seed{font-family:var(--f-pixel);font-size:9px;color:var(--muted);letter-spacing:.08em}
-.overlay h2{margin:0;font-family:var(--f-head);font-weight:400;font-size:clamp(20px,6vw,30px);text-wrap:balance}
-.overlay p{margin:0;color:var(--muted);font-size:13px;max-width:34ch;line-height:1.6}
-.btn{font-family:var(--f-pixel);font-size:13px;letter-spacing:.06em;color:#1a1424;background:var(--gold);border:0;border-radius:6px;
+.logo{font-family:var(--f-pixel);font-size:2.1em;color:var(--gold);text-shadow:0 3px 0 #7a2f4f;letter-spacing:.04em;margin:0}
+.seed{font-family:var(--f-pixel);font-size:.7em;color:var(--muted);letter-spacing:.08em}
+.overlay h2{margin:0;font-family:var(--f-head);font-weight:400;font-size:1.7em;text-wrap:balance}
+.overlay p{margin:0;color:var(--muted);font-size:1em;max-width:34ch;line-height:1.6}
+.btn{font-family:var(--f-pixel);font-size:1em;letter-spacing:.06em;color:#1a1424;background:var(--gold);border:0;border-radius:6px;
   padding:16px 28px;min-width:180px;cursor:pointer;box-shadow:0 4px 0 #b8893a}
 .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #b8893a}
-.btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);box-shadow:none;min-width:0;padding:14px 18px;font-size:11px}
-.stats{display:grid;grid-template-columns:repeat(2,minmax(0,120px));gap:10px 18px;font-size:11px;color:var(--muted)}
-.stats b{display:block;font-family:var(--f-pixel);font-size:13px;color:var(--fg);font-weight:400;margin-top:5px;font-variant-numeric:tabular-nums}
-.big{font-family:var(--f-pixel);font-size:clamp(24px,8vw,36px);color:var(--gold)}
-.note{font-size:11px!important;opacity:.8}
-.credit{font-size:10px!important;line-height:1.5!important}.credit a{color:var(--muted)}
+.btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);box-shadow:none;min-width:0;padding:12px 18px;font:700 .95em var(--f-body);letter-spacing:0}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,9em));gap:10px 18px;font-size:.85em;color:var(--muted)}
+.stats b{display:block;font-family:var(--f-pixel);font-size:1.15em;color:var(--fg);font-weight:400;margin-top:5px;font-variant-numeric:tabular-nums}
+.big{font-family:var(--f-pixel);font-size:2.4em;color:var(--gold)}
+.note{font-size:.85em!important;opacity:.8}
+.credit{font-size:.78em!important;line-height:1.5!important}.credit a{color:var(--muted)}
 .btn:disabled{opacity:.6;cursor:wait}
-.review{width:min(320px,100%);text-align:left;font-size:12px;color:var(--muted)}
+.review{width:100%;max-width:24em;text-align:left;font-size:.9em;color:var(--muted)}
 .review ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:132px;overflow-y:auto}
 .review li{display:flex;gap:8px;align-items:baseline;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px;min-width:0}
 .review li b{color:var(--gold);font-weight:700;flex:none}
 .review li span{color:var(--fg);flex:1;min-width:0}
-.review li small{color:var(--fast);font-size:10px;flex:none}
+.review li small{color:var(--fast);font-size:.85em;flex:none}
 .review .empty{color:var(--delay)}
 .review ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px}
 .review ol li{display:grid;grid-template-columns:2.2em 1fr auto auto;gap:8px;align-items:baseline;padding:4px 8px;border-radius:4px;background:var(--panel);color:var(--fg)}
 .review ol li.me{outline:1px solid var(--gold)}
 .review ol li small{color:var(--muted)}
-.nick{display:flex;gap:6px;width:min(320px,100%)}
-.nick input{flex:1;min-width:0;font:14px var(--f-body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
-#copyField{width:min(300px,90%);font-size:12px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
-@media (min-width:700px){.stats{grid-template-columns:repeat(4,auto)}}
+.nick{display:flex;gap:6px;width:100%;max-width:21.6em}
+.nick input{flex:1;min-width:0;font:1.05em var(--f-body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
+#copyField{width:90%;max-width:23em;font-size:.9em;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
 @media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
 </style>
 </head>

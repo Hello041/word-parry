@@ -1,6 +1,6 @@
 import {scoreRun,mult as multOf} from './score.js';
 (function(){
-let W=192,H=108,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
+let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18; // parry zones = distance (px) from the player's chest
 const LAPS=4,SHOT_SPEED=40; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -143,11 +143,9 @@ let K=4,pendingSetup=false;
 // Logical pixel size follows the stage's shape: short side ~112 px, so portrait phones get a tall arena.
 function setup(){
   const r=document.getElementById('stage').getBoundingClientRect(),dpr=window.devicePixelRatio||1;
-  const dw=Math.max(1,r.width*dpr),dh=Math.max(1,r.height*dpr);
-  K=Math.max(1,Math.round(Math.min(dw,dh)/112));
-  W=clamp(Math.floor(dw/K),96,240);H=clamp(Math.floor(dh/K),96,240);
-  const portrait=H>W;
-  AX0=12;AX1=W-12;AY0=portrait?34:22;AY1=H-8;CX=Math.round(W/2);CY=Math.round((AY0+AY1)/2)+2;YF=portrait?1.05:0.7;
+  // 논리 크기 W×H는 고정(F-17). 화면 크기는 확대 배율 K만 바꾼다
+  K=Math.max(1,Math.round(r.width*dpr/W));
+  AX0=12;AX1=W-12;AY0=34;AY1=H-8;CX=Math.round(W/2);CY=Math.round((AY0+AY1)/2)+2;YF=1.05;
   BRAZIERS=[[AX0+8,AY0+6],[AX1-8,AY0+6],[AX0+8,AY1-2],[AX1-8,AY1-2]];
   for(const c of [off,lc,bg,fxc]){c.width=W;c.height=H;}
   if(PFX){pframe=PFX.createFrame(W,H);pimg=new ImageData(W,H);}
