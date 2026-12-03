@@ -1,11 +1,8 @@
 // F-12 오늘의 단어: GET /api/daily → {date, words:[{id, word, meaning}]}
 // 그날 첫 요청 때 최근 7일에 나온 단어를 빼고 10개를 뽑아 저장, 이후엔 저장된 것을 돌려준다.
-import { neon } from '@neondatabase/serverless';
-
-export const kstDate = (now = Date.now()) => new Date(now + 9 * 3600e3).toISOString().slice(0, 10);
+import { sql, kstDate } from './_lib.js';
 
 export default async function handler(req, res) {
-  const sql = neon(process.env.DATABASE_URL);
   const date = kstDate();
   const load = () => sql`
     select w.id, w.word, w.meaning from daily_words d join words w on w.id = d.word_id

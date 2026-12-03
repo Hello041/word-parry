@@ -38,7 +38,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
   border:1px solid var(--line);border-radius:4px;width:34px;height:34px;cursor:pointer;padding:0}
 #mute:focus-visible,.btn:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 
-.overlay{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+.overlay{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;
   background:rgba(11,8,20,.82);text-align:center;padding:20px 18px;overflow-y:auto}
 .logo{font-family:var(--f-pixel);font-size:clamp(22px,7vw,34px);color:var(--gold);text-shadow:0 3px 0 #7a2f4f;letter-spacing:.04em;margin:0}
 .seed{font-family:var(--f-pixel);font-size:9px;color:var(--muted);letter-spacing:.08em}
@@ -61,6 +61,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .review li span{color:var(--fg);flex:1;min-width:0}
 .review li small{color:var(--fast);font-size:10px;flex:none}
 .review .empty{color:var(--delay)}
+.review ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px}
+.review ol li{display:grid;grid-template-columns:2.2em 1fr auto auto;gap:8px;align-items:baseline;padding:4px 8px;border-radius:4px;background:var(--panel);color:var(--fg)}
+.review ol li.me{outline:1px solid var(--gold)}
+.review ol li small{color:var(--muted)}
+.nick{display:flex;gap:6px;width:min(320px,100%)}
+.nick input{flex:1;min-width:0;font:14px var(--f-body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
 #copyField{width:min(300px,90%);font-size:12px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
 @media (min-width:700px){.stats{grid-template-columns:repeat(4,auto)}}
 @media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
@@ -89,15 +95,22 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
     </div>
 
     <div class="overlay" id="ovOver" hidden>
-      <h2 id="overTitle">60초 버텼다!</h2>
+      <h2 id="overTitle">데일리 완주!</h2>
       <div class="big" id="finalScore">0</div>
       <div class="stats">
         <div>PERFECT<b id="sPerfect">0</b></div>
-        <div>맞힌 단어<b id="sGood">0</b></div>
-        <div>최대 콤보<b id="sCombo">0</b></div>
-        <div>오늘 최고<b id="sBest">0</b></div>
+        <div>GOOD<b id="sGood">0</b></div>
+        <div>오답<b id="sWrong">0</b></div>
+        <div>소요 시간<b id="sTime">0</b></div>
       </div>
-      <div class="review"><span>다시 볼 단어</span><ul id="review"></ul></div>
+      <div class="review"><span>이번 판 오답</span><ul id="review"></ul></div>
+      <p id="saveMsg" class="note" aria-live="polite"></p>
+      <button class="btn ghost" id="retrySave" type="button" hidden>기록 저장 실패, 다시 시도</button>
+      <div class="review" id="rankBox" hidden><span>오늘의 랭킹</span><ol id="rankList"></ol><p id="rankMe" class="note"></p></div>
+      <form class="nick" id="nickForm">
+        <input id="nickInput" maxlength="12" placeholder="닉네임 (2~12자)" aria-label="랭킹에 표시할 닉네임" autocomplete="off">
+        <button class="btn ghost" type="submit">저장</button>
+      </form>
       <button class="btn" id="againBtn" type="button">AGAIN</button>
       <button class="btn ghost" id="copyBtn" type="button">기록 복사</button>
       <input id="copyField" readonly hidden aria-label="복사할 기록">

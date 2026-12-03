@@ -55,3 +55,10 @@ create table if not exists run_events (
   t_ms   int  not null
 );
 create index if not exists run_events_run_idx on run_events(run_id);
+
+-- 12/3 변경: 헛스윙 기록(whiff)과 오답 베기 때 벤 단어(cut) 저장 (스펙 변경(12/3), F-10 오답 목록)
+alter table run_events add column if not exists cut text;
+alter table run_events drop constraint if exists run_events_result_check;
+alter table run_events add constraint run_events_result_check
+  check (result in ('perfect','good','wrong','miss','whiff'));
+alter table run_events alter column word drop not null; -- 헛스윙은 문제와 무관해 단어가 없다

@@ -483,23 +483,66 @@ let lastHud='';
 function hud(){const s=S.score.toLocaleString(),c=S.combo+' ×'+mult(),lp=Math.max(1,S.lap)+'/'+LAPS;
   const key=s+c+lp;if(key===lastHud)return;lastHud=key;el('score').textContent=s;el('combo').textContent=c;el('lap').textContent=lp;}
 
+// ---- F-11 기기 ID·닉네임 (로그인 없음) ----
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const DEVICE=lsGet('wp-device')||(()=>{const id=crypto.randomUUID();lsSet('wp-device',id);return id;})();
+async function api(path,opt={}){
+  const r=await fetch(path,{...opt,headers:{'Content-Type':'application/json','X-Device-Id':DEVICE}});
+  if(!r.ok)throw new Error(path+' '+r.status);return r.json();
+}
+
 // ---- flow ----
-function start(){if(!DAILY){loadDaily();return;}audio();if(pendingSetup)setup();reset();S.p.x=CX;S.p.y=CY;S.state='play';el('ovReady').hidden=true;el('ovOver').hidden=true;el('copyField').hidden=true;el('copyBtn').textContent='기록 복사';lastHud='';}
+const PAGE_T0=performance.now();let played=false,isRetry=false,lastRun=null;
+function start(){if(!DAILY){loadDaily();return;}audio();if(pendingSetup)setup();reset();S.p.x=CX;S.p.y=CY;S.state='play';
+  // F-16: 페이지를 열고 첫 판까지 걸린 시간은 첫 판에만, 다시하기 여부는 판마다
+  S.startedAt=new Date().toISOString();S.firstPlayMs=played?null:Math.round(performance.now()-PAGE_T0);S.retry=isRetry;played=true;isRetry=false;
+  el('ovReady').hidden=true;el('ovOver').hidden=true;el('copyField').hidden=true;el('copyBtn').textContent='기록 복사';lastHud='';}
 let overAt=0;
 function showResults(){
   S.state='over';stopAllFly();overAt=performance.now();if(pendingSetup)setup();
-  const best=Math.max(load(bestKey()),S.score);save(bestKey(),best);
+  const endedAt=new Date().toISOString(),sec=(Date.parse(endedAt)-Date.parse(S.startedAt))/1000;
+  save(bestKey(),Math.max(load(bestKey()),S.score));
+  // F-10 결과: 점수, PERFECT·GOOD·오답 수, 소요 시간, 이번 판 오답 전체(판 기록과 같은 순서)
   el('overTitle').textContent='데일리 완주! ('+S.answered+'문제)';
   el('finalScore').textContent=S.score.toLocaleString();
-  el('sPerfect').textContent=S.perfect;el('sGood').textContent=S.correctN;
-  {const rv=el('review');rv.textContent='';const seen=new Set(),items=S.review.filter(x=>!seen.has(x.w)&&seen.add(x.w)).slice(0,8);
-   if(!items.length){const li=document.createElement('li');li.className='empty';li.textContent='틀린 단어 없음';rv.appendChild(li);}
-   for(const x of items){const li=document.createElement('li'),b=document.createElement('b'),sp=document.createElement('span'),sm=document.createElement('small');
-     b.textContent=x.w;sp.textContent=x.m;sm.textContent=x.note;li.append(b,sp,sm);rv.appendChild(li);}}el('sCombo').textContent=S.maxCombo;el('sBest').textContent=best.toLocaleString();
+  el('sPerfect').textContent=S.perfect;el('sGood').textContent=S.good;el('sWrong').textContent=S.wrongN+S.missN;
+  el('sTime').textContent=Math.floor(sec/60)+':'+String(Math.round(sec%60)).padStart(2,'0');
+  {const rv=el('review');rv.textContent='';
+   if(!S.review.length){const li=document.createElement('li');li.className='empty';li.textContent='틀린 단어 없음';rv.appendChild(li);}
+   for(const x of S.review){const li=document.createElement('li'),b=document.createElement('b'),sp=document.createElement('span'),sm=document.createElement('small');
+     b.textContent=x.w;sp.textContent=x.m;sm.textContent=x.note;li.append(b,sp,sm);rv.appendChild(li);}}
+  el('nickInput').value=lsGet('wp-nick')||'';el('rankBox').hidden=true;
   el('ovOver').hidden=false;el('againBtn').focus({preventScroll:true});
+  // F-13: 점수가 아니라 문제별 기록을 보낸다
+  lastRun={mode:'daily',date:DAILY.date,events:S.events,startedAt:S.startedAt,endedAt,firstPlayMs:S.firstPlayMs,retry:S.retry};
+  submitRun();
 }
+async function submitRun(){
+  el('saveMsg').textContent='기록 저장 중…';el('retrySave').hidden=true;
+  try{const r=await api('/api/runs',{method:'POST',body:JSON.stringify(lastRun)});
+    el('saveMsg').textContent=r.counted?'오늘의 랭킹에 반영됐어요':'연습 판, 랭킹 미반영 (랭킹은 하루 첫 판만)';
+    loadRanking();}
+  catch(e){el('saveMsg').textContent='';el('retrySave').hidden=false;} // F-10: 저장 실패해도 결과는 그대로
+}
+async function loadRanking(){ // F-14
+  try{const r=await api('/api/ranking?date='+DAILY.date),ol=el('rankList');ol.textContent='';
+    r.top.forEach((x,i)=>{const li=document.createElement('li');
+      for(const [tag,txt] of [['b',(i+1)+'위'],['span',x.nickname],['span',x.score.toLocaleString()],['small',(x.ms/1000).toFixed(1)+'초']]){const c=document.createElement(tag);c.textContent=txt;li.appendChild(c);}
+      if(r.me&&r.me.rank===i+1)li.className='me';ol.appendChild(li);});
+    if(!r.top.length){const li=document.createElement('li');li.textContent='아직 기록이 없어요';ol.appendChild(li);}
+    el('rankMe').textContent=r.me?'내 순위 '+r.me.rank+'위 · '+r.me.score.toLocaleString()+'점':'';
+    el('rankBox').hidden=false;}
+  catch(e){}
+}
+el('nickForm').addEventListener('submit',async e=>{
+  e.preventDefault();const n=el('nickInput').value.trim(),len=[...n].length;
+  if(len<2||len>12){el('saveMsg').textContent='닉네임은 2~12자로 정해 주세요';return;}
+  try{await api('/api/me',{method:'PUT',body:JSON.stringify({nickname:n})});lsSet('wp-nick',n);el('saveMsg').textContent='닉네임을 저장했어요';loadRanking();}
+  catch(err){el('saveMsg').textContent='닉네임 저장 실패, 다시 시도해 주세요';}
+});
+el('retrySave').addEventListener('click',submitRun);
 el('startBtn').addEventListener('click',start);
-el('againBtn').addEventListener('click',()=>{if(performance.now()-overAt>400)start()});
+el('againBtn').addEventListener('click',()=>{if(performance.now()-overAt>400){isRetry=true;start();}});
 el('copyBtn').addEventListener('click',()=>{
   const txt='WORD PARRY · '+DAILY.date+' 데일리 · '+S.score.toLocaleString()+'점 · 맞힌 단어 '+S.correctN+' · PERFECT '+S.perfect;
   const fb=()=>{const f=el('copyField');f.hidden=false;f.value=txt;f.select();el('copyBtn').textContent='직접 복사하세요';};
@@ -508,11 +551,11 @@ el('copyBtn').addEventListener('click',()=>{
 el('stage').addEventListener('pointerdown',e=>{if(S.state==='play'){e.preventDefault();audio();press();}});
 window.addEventListener('keydown',e=>{
   if(e.code!=='Space'&&e.code!=='Enter')return;
-  if(e.target&&e.target.tagName==='BUTTON'&&S.state!=='play')return;
+  if(e.target&&(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT')&&S.state!=='play')return; // 닉네임 입력 중엔 무시
   e.preventDefault();if(e.repeat)return;
   if(S.state==='play')press();
   else if(S.state==='ready')start();
-  else if(S.state==='over'&&performance.now()-overAt>500)start();
+  else if(S.state==='over'&&performance.now()-overAt>500){isRetry=true;start();}
 });
 
 loadDaily();

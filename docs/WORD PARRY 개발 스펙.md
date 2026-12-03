@@ -81,6 +81,8 @@ Dec 3, 2026 · @김정효
 | `runs` | id, device\_id, mode, date, score, duration\_ms, counted, first\_play\_ms, retry, created\_at | F-13, F-14, F-16 |
 | `run_events` | run\_id, word, result(perfect/good/wrong/miss), lap, t\_ms | 오답 기록, 바퀴별 정답률 |
 
+변경(12/3): `run_events`에 `cut`(오답 베기 때 벤 단어) 열 추가, `word`는 빈 값 허용(헛스윙은 단어가 없음), `result`에 `whiff` 허용. F-10 오답 목록의 "OO 베어버림"을 DB 기록과 맞추고, 헛스윙을 저장하기 위해서.
+
 랭킹에 들어가는 판은 `runs`에서 `mode='daily' and counted=true`이고, 기기·날짜당 하나만 `counted=true`가 되도록 고유 제약을 건다.
 
 ## 구현 순서와 일정
