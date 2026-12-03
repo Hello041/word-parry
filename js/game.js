@@ -71,7 +71,7 @@ function logEv(result,extra){
   S.events.push({word:S.q?S.q.w:null,result,t:Math.round(S.now*1000),lap:S.lap,...extra});
   const r=scoreRun(S.events);S.score=r.score;S.combo=r.combo;S.maxCombo=r.maxCombo;
 }
-function showPair(bad){if(S.q)S.pair={w:S.q.w,m:S.q.m,bad,t:0,dur:bad?1.2:0.5};} // F-03
+function showPair(bad){if(S.q)S.pair={w:S.q.w,m:S.q.m,bad,t:0,dur:bad?1.2:0.5,x:S.p.x,y:S.p.y};} // F-03. 위치는 탭한 순간 고정(돌진해도 PERFECT 글자와 안 겹침)
 function solved(a){ // the right word was cut or missed: clear its decoys, queue the next meaning
   for(const b of S.attacks)if(b.qid===a.qid&&b!==a&&b.state==='fly'){flyStop(b);b.state='done';b.fade=0;if(b.fired){const q=orbPos(b);puff(q.x,q.y,3);}}
   S.q=null;S.answered++;S.nextQAt=S.now+0.6;
@@ -482,7 +482,7 @@ function render(){
    for(const a of S.attacks){const showing=(a.state==='fly'&&a.fired)||a.state==='reflect',telling=a.state==='fly'&&!a.fired&&a.placed&&S.now>a.spawn-0.35;
     if(!showing&&!telling)continue;const q=showing?orbPos(a):eBody(a),inR=a.state==='fly'&&showing&&Math.hypot(q.x-c.x,q.y-c.y)<=GOOD_R;
     ctx.globalAlpha=telling?0.6:1;ctx.font='700 '+Math.round(4.6*K)+'px "Noto Sans KR", system-ui, sans-serif';
-    const X=(q.x+sx)*K,Y=(q.y-6+sy)*K;ctx.lineWidth=K*1.2;ctx.strokeStyle='#0b0814';ctx.strokeText(a.word,X,Y);
+    const X=(q.x+sx)*K,Y=(q.y+(showing?0:-6)+sy)*K;ctx.lineWidth=K*1.2; // 날아가는 단어는 판정 위치(탄) 정중앙에: 보이는 대로 판정ctx.strokeStyle='#0b0814';ctx.strokeText(a.word,X,Y);
     ctx.fillStyle=a.state==='reflect'||inR?C.gold:'#ffffff';ctx.fillText(a.word,X,Y);}
    ctx.globalAlpha=1;
    if(S.q&&S.state==='play'){ctx.font=Math.round(6.4*K)+'px "Do Hyeon", "Noto Sans KR", sans-serif';
@@ -494,7 +494,7 @@ function render(){
    // F-03 단어=뜻 짝: 주인공 아래(말풍선은 위)라 겹치지 않음. 틀리면 빨간 테두리로 더 길게
    if(S.pair&&S.state==='play'){const P=S.pair,txt=P.w+' = '+P.m;ctx.globalAlpha=Math.min(1,(P.dur-P.t)/0.15);
     ctx.font='700 '+Math.round(5*K)+'px "Noto Sans KR", sans-serif';
-    const pw=ctx.measureText(txt).width+K*6,ph=K*8,X=clamp((S.p.x+sx)*K,pw/2+K,W*K-pw/2-K),Y=Math.min((S.p.y+25+sy)*K,(H-6)*K);
+    const pw=ctx.measureText(txt).width+K*6,ph=K*8,X=clamp((P.x+sx)*K,pw/2+K,W*K-pw/2-K),Y=Math.min((P.y+27+sy)*K,(H-6)*K);
     ctx.fillStyle='rgba(11,8,20,0.92)';ctx.strokeStyle=P.bad?C.red:C.gold;ctx.lineWidth=Math.max(1,K*(P.bad?0.8:0.5));
     ctx.beginPath();if(ctx.roundRect)ctx.roundRect(X-pw/2,Y-ph/2,pw,ph,K*1.5);else ctx.rect(X-pw/2,Y-ph/2,pw,ph);ctx.fill();ctx.stroke();
     ctx.fillStyle=P.bad?'#ffb3b3':C.gold;ctx.fillText(txt,X,Y+K*0.3);ctx.globalAlpha=1;}}
