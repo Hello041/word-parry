@@ -1,0 +1,57 @@
+-- WORD PARRY 스키마 (개발 스펙 "API와 DB"). 여러 번 실행해도 안전하다.
+
+create table if not exists words (
+  id      serial primary key,
+  set_no  int  not null check (set_no between 0 and 30), -- 0 = 튜토리얼, 1~30 = TSL 10개 단위
+  word    text not null unique,
+  meaning text not null
+);
+
+create table if not exists users (
+  device_id  uuid primary key,
+  nickname   text check (char_length(nickname) between 2 and 12),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists daily_words (
+  date     date not null,
+  word_id  int  not null references words(id),
+  position int  not null check (position between 1 and 10),
+  primary key (date, position),
+  unique (date, word_id)
+);
+
+create table if not exists decks (
+  id         serial primary key,
+  device_id  uuid not null,
+  name       text not null,
+  items      jsonb not null,
+  updated_at timestamptz not null default now()
+);
+create index if not exists decks_device_idx on decks(device_id);
+
+create table if not exists runs (
+  id            serial primary key,
+  device_id     uuid not null,
+  mode          text not null check (mode in ('daily','endless','tutorial')),
+  date          date not null,
+  score         int  not null,
+  duration_ms   int  not null,
+  counted       boolean not null default false,
+  first_play_ms int,
+  retry         boolean not null default false,
+  created_at    timestamptz not null default now()
+);
+-- 기기·날짜당 랭킹 반영 판은 하나 (F-14)
+create unique index if not exists runs_one_counted
+  on runs(device_id, date) where mode = 'daily' and counted;
+create index if not exists runs_rank_idx on runs(date, score desc, duration_ms) where counted;
+
+create table if not exists run_events (
+  run_id int  not null references runs(id) on delete cascade,
+  word   text not null,
+  result text not null check (result in ('perfect','good','wrong','miss')),
+  lap    int,
+  t_ms   int  not null
+);
+create index if not exists run_events_run_idx on run_events(run_id);

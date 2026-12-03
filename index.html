@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- F-17: 세로 화면 전체 사용, 확대 방지 -->
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>WORD PARRY</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Do+Hyeon&family=Noto+Sans+KR:wght@400;700&display=swap">
+<style>
+/* Layout: phone-first full-height game; HUD floats over the top of the stage, overlays hold everything else */
+:root{
+  --bg:#0b0814; --panel:#1d1930; --line:#3a3258; --fg:#ece6f7; --muted:#9d94b8;
+  --fire:#ff8a3d; --fast:#ff4f8b; --delay:#7ee08a; --gold:#ffe28a;
+  --f-pixel:"Press Start 2P", ui-monospace, monospace;
+  --f-head:"Do Hyeon", "Noto Sans KR", system-ui, sans-serif;
+  --f-body:"Noto Sans KR", system-ui, -apple-system, sans-serif;
+  color-scheme:dark;box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+html,body{height:100%;margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font:14px var(--f-body);overflow:hidden;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  -webkit-tap-highlight-color:transparent;overscroll-behavior:none;touch-action:manipulation}
+.app{height:100%;max-width:960px;margin:0 auto;padding-block:8px;display:flex;flex-direction:column;box-sizing:border-box}
+.stage{position:relative;flex:1;min-height:0;border:2px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg);
+  touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;display:block}
+
+.hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:6px;padding:8px 8px 18px;
+  background:linear-gradient(rgba(11,8,20,.85),rgba(11,8,20,0));pointer-events:none;z-index:2}
+.hud .cell{flex:1;min-width:0}
+.hud small{display:block;font-size:10px;color:var(--muted);letter-spacing:.08em;margin-bottom:3px;white-space:nowrap}
+.hud b{display:block;font-family:var(--f-pixel);font-size:clamp(10px,3.2vw,14px);font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}
+#hearts{color:var(--fast)}
+#mute{pointer-events:auto;flex:none;font-family:var(--f-pixel);font-size:9px;background:rgba(20,17,34,.8);color:var(--muted);
+  border:1px solid var(--line);border-radius:4px;width:34px;height:34px;cursor:pointer;padding:0}
+#mute:focus-visible,.btn:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+
+.overlay{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  background:rgba(11,8,20,.82);text-align:center;padding:20px 18px;overflow-y:auto}
+.logo{font-family:var(--f-pixel);font-size:clamp(22px,7vw,34px);color:var(--gold);text-shadow:0 3px 0 #7a2f4f;letter-spacing:.04em;margin:0}
+.seed{font-family:var(--f-pixel);font-size:9px;color:var(--muted);letter-spacing:.08em}
+.overlay h2{margin:0;font-family:var(--f-head);font-weight:400;font-size:clamp(20px,6vw,30px);text-wrap:balance}
+.overlay p{margin:0;color:var(--muted);font-size:13px;max-width:34ch;line-height:1.6}
+.btn{font-family:var(--f-pixel);font-size:13px;letter-spacing:.06em;color:#1a1424;background:var(--gold);border:0;border-radius:6px;
+  padding:16px 28px;min-width:180px;cursor:pointer;box-shadow:0 4px 0 #b8893a}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 #b8893a}
+.btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);box-shadow:none;min-width:0;padding:14px 18px;font-size:11px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,120px));gap:10px 18px;font-size:11px;color:var(--muted)}
+.stats b{display:block;font-family:var(--f-pixel);font-size:13px;color:var(--fg);font-weight:400;margin-top:5px;font-variant-numeric:tabular-nums}
+.big{font-family:var(--f-pixel);font-size:clamp(24px,8vw,36px);color:var(--gold)}
+.note{font-size:11px!important;opacity:.8}
+.review{width:min(320px,100%);text-align:left;font-size:12px;color:var(--muted)}
+.review ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:132px;overflow-y:auto}
+.review li{display:flex;gap:8px;align-items:baseline;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px;min-width:0}
+.review li b{color:var(--gold);font-weight:700;flex:none}
+.review li span{color:var(--fg);flex:1;min-width:0}
+.review li small{color:var(--fast);font-size:10px;flex:none}
+.review .empty{color:var(--delay)}
+#copyField{width:min(300px,90%);font-size:12px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
+@media (min-width:700px){.stats{grid-template-columns:repeat(4,auto)}}
+@media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="패링 게임 화면"></canvas>
+    <div class="hud">
+      <div class="cell"><small>점수</small><b id="score">0</b></div>
+      <div class="cell"><small>콤보</small><b id="combo">0 ×1</b></div>
+      <div class="cell"><small>시간</small><b id="time">60.0</b></div>
+      <div class="cell"><small>체력</small><b id="hearts">♥♥♥</b></div>
+      <button id="mute" type="button" aria-label="소리 끄기">♪</button>
+    </div>
+
+    <div class="overlay" id="ovReady">
+      <h1 class="logo">WORD PARRY</h1>
+      <span class="seed" id="seedLabel">DAILY #----</span>
+      <h2>뜻에 맞는 단어만 베어내세요</h2>
+      <p>주인공 머리 위에 한글 뜻이 뜹니다. 그 뜻의 영어 단어가 원 안에 들어오면 탭. 다른 단어는 그냥 흘려보내세요. 틀린 단어를 베거나 정답을 놓치면 체력이 줄어요.</p>
+      <button class="btn" id="startBtn" type="button">START</button>
+      <p id="bestReady"></p>
+      <p class="note">오늘 날짜로 출제 순서가 정해져 모두 같은 단어를 겨룹니다. 데모 단어 40개, 기록은 이 기기에만 저장돼요.</p>
+    </div>
+
+    <div class="overlay" id="ovOver" hidden>
+      <h2 id="overTitle">60초 버텼다!</h2>
+      <div class="big" id="finalScore">0</div>
+      <div class="stats">
+        <div>PERFECT<b id="sPerfect">0</b></div>
+        <div>맞힌 단어<b id="sGood">0</b></div>
+        <div>최대 콤보<b id="sCombo">0</b></div>
+        <div>오늘 최고<b id="sBest">0</b></div>
+      </div>
+      <div class="review"><span>다시 볼 단어</span><ul id="review"></ul></div>
+      <button class="btn" id="againBtn" type="button">AGAIN</button>
+      <button class="btn ghost" id="copyBtn" type="button">기록 복사</button>
+      <input id="copyField" readonly hidden aria-label="복사할 기록">
+    </div>
+  </div>
+</div>
+<script src="js/pixelfx.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
