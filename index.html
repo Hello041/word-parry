@@ -60,7 +60,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .stats b{display:block;font-family:var(--f-pixel);font-size:1.15em;color:var(--fg);font-weight:400;margin-top:5px;font-variant-numeric:tabular-nums}
 .big{font-family:var(--f-pixel);font-size:2.4em;color:var(--gold)}
 .note{font-size:.85em!important;opacity:.8}
-.credit{font-size:.78em!important;line-height:1.5!important}.credit a{color:var(--muted)}
+.credit{font-size:.78em!important;line-height:1.5!important}#ovReady .credit{margin-top:auto} /* 출처는 맨 아래로 */.credit a{color:var(--muted)}
 .btn:disabled{opacity:.6;cursor:wait}
 .review{width:100%;max-width:24em;text-align:left;font-size:.9em;color:var(--muted)}
 .review ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:132px;overflow-y:auto}
@@ -76,6 +76,16 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .nick{display:flex;gap:6px;width:100%;max-width:21.6em}
 .nick input{flex:1;min-width:0;font:1.05em var(--f-body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
 #copyField{width:90%;max-width:23em;font-size:.9em;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
+.row{display:flex;gap:8px}
+.sets{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;width:100%;max-width:24em}
+.sets button,.pick{font:700 .8em var(--f-body);background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:6px 0;cursor:pointer}
+.sets button[aria-pressed="true"],.pick[aria-pressed="true"]{background:var(--gold);color:#1a1424;border-color:var(--gold)}
+.picks{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.picks .pick{padding:6px 10px}
+.review li .name{flex:1;min-width:0;color:var(--fg)}
+.btn.kr{font:700 1em var(--f-body);letter-spacing:0}
+.review li .edit{flex:none;font:.85em var(--f-body);background:none;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:6px 8px;cursor:pointer}
+.field{width:100%;max-width:24em;box-sizing:border-box;font:1em var(--f-body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
+textarea.field{resize:vertical;min-height:8em}
 @media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
 </style>
 </head>
@@ -95,11 +105,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
       <h1 class="logo">WORD PARRY</h1>
       <span class="seed" id="seedLabel">DAILY #----</span>
       <h2>뜻에 맞는 단어만 베어내세요</h2>
-      <p>주인공 머리 위에 한글 뜻이 뜹니다. 그 뜻의 영어 단어가 원 안에 들어오면 탭. 다른 단어는 그냥 흘려보내세요. 오늘의 단어 10개가 4바퀴 나오고, 틀린 단어는 그 바퀴 끝에 한 번 더 나와요.</p>
       <button class="btn" id="startBtn" type="button">START</button>
+      <div class="row">
+        <button class="btn ghost" id="endlessHome" type="button">무한 모드</button>
+        <button class="btn ghost" id="deckHome" type="button">내 단어장</button>
+      </div>
       <button class="btn ghost" id="tutBtn" type="button">튜토리얼 다시 하기</button>
       <p id="bestReady"></p>
-      <p class="note">오늘의 단어는 날짜마다 모두 같아요.</p>
       <p class="note credit">단어: <a href="https://newgeneralservicelist.com/toeic-service-list" target="_blank" rel="noopener">TOEIC Service List</a> (Browne &amp; Culligan), <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a> · 한글 뜻 추가<br>이펙트: <a href="https://github.com/patch-gg/pixelfx" target="_blank" rel="noopener">pixelfx</a> (MIT)</p>
     </div>
 
@@ -113,6 +125,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
         <div>소요 시간<b id="sTime">0</b></div>
       </div>
       <div class="review"><span>이번 판 오답</span><ul id="review"></ul></div>
+      <p id="bestMsg"></p>
       <p id="saveMsg" class="note" aria-live="polite"></p>
       <button class="btn ghost" id="retrySave" type="button" hidden>기록 저장 실패, 다시 시도</button>
       <div class="review" id="rankBox" hidden><span>오늘의 랭킹</span><ol id="rankList"></ol><p id="rankMe" class="note"></p></div>
@@ -121,8 +134,39 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
         <button class="btn ghost" type="submit">저장</button>
       </form>
       <button class="btn" id="againBtn" type="button">AGAIN</button>
+      <button class="btn ghost" id="homeBtn" type="button">홈으로</button>
       <button class="btn ghost" id="copyBtn" type="button">기록 복사</button>
       <input id="copyField" readonly hidden aria-label="복사할 기록">
+    </div>
+
+    <!-- F-07 범위 선택: TSL 30세트 + 내 단어장 -->
+    <div class="overlay" id="ovRange" hidden>
+      <h2>무한 모드</h2>
+      <div class="sets" id="setGrid" role="group" aria-label="TSL 단어 세트"></div>
+      <div class="review" id="rangeDecks" hidden><span>내 단어장</span><div class="picks" id="deckPick"></div></div>
+      <p id="rangeMsg" class="note" aria-live="polite"></p>
+      <button class="btn" id="endlessBtn" type="button" disabled>START</button>
+      <button class="btn ghost" id="rangeBack" type="button">홈으로</button>
+    </div>
+
+    <!-- 내 단어장 관리 (만들기·편집·삭제) -->
+    <div class="overlay" id="ovDecks" hidden>
+      <h2>내 단어장</h2>
+      <div class="review"><ul id="deckList"></ul></div>
+      <p id="decksMsg" class="note" aria-live="polite"></p>
+      <button class="btn kr" id="newDeckBtn" type="button">+ 새 단어장</button>
+      <button class="btn ghost" id="decksBack" type="button">홈으로</button>
+    </div>
+
+    <!-- F-08 단어장 편집 -->
+    <div class="overlay" id="ovDeck" hidden>
+      <h2 id="deckTitle">새 단어장</h2>
+      <input class="field" id="deckName" maxlength="30" placeholder="단어장 이름" aria-label="단어장 이름" autocomplete="off">
+      <textarea class="field" id="deckText" rows="9" aria-label="단어 목록" placeholder="word, 뜻 (한 줄에 하나)"></textarea>
+      <p id="deckMsg" class="note" aria-live="polite"></p>
+      <button class="btn" id="deckSave" type="button" disabled>저장</button>
+      <button class="btn ghost" id="deckDel" type="button" hidden>삭제</button>
+      <button class="btn ghost" id="deckCancel" type="button">취소</button>
     </div>
   </div>
 </div>

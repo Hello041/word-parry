@@ -1,8 +1,9 @@
 import {scoreRun,mult as multOf} from './score.js';
+import {parseDeck,bump,pickWeighted,DECK_MIN,DECK_MAX} from './endless.js';
 (function(){
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18; // parry zones = distance (px) from the player's chest
-const LAPS=4,SHOT_SPEED=40; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
+const LAPS=4,SHOT_SPEED=40,LIVES=3; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',ghost:'#6fe3ff',blade:'#e8f1ff'};
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
@@ -45,24 +46,27 @@ function tutCues(){
 
 // ---- F-05 출제 순서: 한 바퀴에 10개를 무작위로, 4바퀴. 틀린 단어는 같은 바퀴 끝에 한 번 더 ----
 function nextWord(){
+  if(S.mode==='endless')return pickWeighted(S.words,WEIGHTS,S.prevWord); // F-06 가중치로 뽑기, 끝없음
   while(!S.order.length){if(S.lap>=(S.mode==='tutorial'?1:LAPS))return null;S.lap++;S.order=shuffle(S.words.slice());S.again=new Set();}
   return S.order.shift();
 }
 function requeue(){ // 이번 문제를 틀렸을 때, 같은 바퀴에서 한 번만 다시 낸다
-  const q=S.q;if(!q||q.bad)return;q.bad=true;if(S.mode==='tutorial')return;
+  const q=S.q;if(!q||q.bad)return;q.bad=true;if(S.mode!=='daily')return; // 무한 모드는 재출제 대신 가중치
   if(!S.again.has(q.w)){S.again.add(q.w);S.order.push(q.item);S.qTotal++;}
 }
 function newQuestion(){
   const it=nextWord();if(!it)return false;
   const stage=S.mode==='tutorial'?tutStage(S.qn):0;
-  // F-02 진행도 절반 이후 함정 3개. 튜토리얼은 1단계 0개, 2단계 1개, 3단계 2개
-  const nDec=stage?[0,0,1,2][stage]:S.lap>LAPS/2?3:2;
+  // F-02 진행도 절반 이후 함정 3개. 튜토리얼은 1단계 0개, 2단계 1개, 3단계 2개. F-06 무한 모드는 연속 정답 10개부터 3개
+  const endless=S.mode==='endless',nDec=stage?[0,0,1,2][stage]:endless?(S.combo>=10?3:2):S.lap>LAPS/2?3:2;
+  // F-06 연속 정답 5개마다 탄 속도 +5% (최대 +40%)
+  const speed=SHOT_SPEED*(stage===1?0.6:endless?1+Math.min(0.4,Math.floor(S.combo/5)*0.05):1);S.prevWord=it.word;
   if(stage){const g=el('guide');g.textContent=TUT_GUIDE[stage];g.hidden=false;}
   const dec=shuffle(S.words.filter(x=>x!==it)).slice(0,nDec);
   const all=shuffle([{w:it.word,m:it.meaning,correct:true},...dec.map(x=>({w:x.word,m:x.meaning,correct:false}))]);
   const qn=S.qn++;let base=Math.random()*Math.PI*2;
   all.forEach((o,k)=>{base+=1.5+Math.random()*1.4;S.attacks.push({kind:'normal',word:o.w,mean:o.m,correct:o.correct,qid:qn,tut:qn<2&&o.correct,
-    spawn:S.now+0.8+k*0.6,speed:SHOT_SPEED*(stage===1?0.6:1),ang:base,R:40+Math.random()*8,state:'fly',fired:false,placed:false,alive:true,fade:-1,paused:-1});});
+    spawn:S.now+0.8+k*0.6,speed,ang:base,R:40+Math.random()*8,state:'fly',fired:false,placed:false,alive:true,fade:-1,paused:-1});});
   S.q={w:it.word,m:it.meaning,qid:qn,item:it,bad:false};
   return true;
 }
@@ -70,6 +74,8 @@ function newQuestion(){
 function logEv(result,extra){
   S.events.push({word:S.q?S.q.w:null,result,t:Math.round(S.now*1000),lap:S.lap,...extra});
   const r=scoreRun(S.events);S.score=r.score;S.combo=r.combo;S.maxCombo=r.maxCombo;
+  // F-06 가중치(틀리면 +2, 맞히면 −1)와 체력(오답 베기·놓침마다 −1, 0이면 종료)
+  if(S.mode==='endless'&&S.q&&result!=='whiff'){const ok=result==='perfect'||result==='good';bump(WEIGHTS,S.q.w,ok);if(!ok&&--S.lives<=0)finish(false);}
 }
 function showPair(bad){if(S.q)S.pair={w:S.q.w,m:S.q.m,bad,t:0,dur:bad?1.2:0.5,x:S.p.x,y:S.p.y};} // F-03. 위치는 탭한 순간 고정(돌진해도 PERFECT 글자와 안 겹침)
 function solved(a){ // the right word was cut or missed: clear its decoys, queue the next meaning
@@ -211,8 +217,8 @@ function glow(x,y,r,col,a){o.save();o.globalCompositeOperation='lighter';o.globa
 
 // ---- state ----
 let S;
-function reset(mode='daily'){stopAllFly();const ws=mode==='tutorial'?TUT:DAILY?DAILY.words:[];S={mode,state:'ready',now:0,attacks:[],qn:0,q:null,nextQAt:1.2,review:[],correctN:0,score:0,combo:0,maxCombo:0,perfect:0,good:0,hits:0,
-  words:ws,lap:0,order:[],again:new Set(),qTotal:(mode==='tutorial'?1:LAPS)*ws.length,answered:0,wrongN:0,missN:0,events:[],pair:null,
+function reset(mode='daily'){stopAllFly();const ws=mode==='tutorial'?TUT:mode==='endless'?POOL:DAILY?DAILY.words:[];S={mode,state:'ready',now:0,attacks:[],qn:0,q:null,nextQAt:1.2,review:[],correctN:0,score:0,combo:0,maxCombo:0,perfect:0,good:0,hits:0,
+  words:ws,lap:0,order:[],again:new Set(),qTotal:mode==='endless'?0:(mode==='tutorial'?1:LAPS)*ws.length,lives:LIVES,prevWord:null,answered:0,wrongN:0,missN:0,events:[],pair:null,
   freeze:0,queued:false,cooldown:0,p:{x:CX,y:CY,face:1},dash:null,knock:null,after:[],slashes:[],swings:[],parts:[],souls:[],texts:[],rings:[],
   hurt:9,shakeT:0,shakeAmp:0,shakeDur:0,flash:0,flashCol:C.white,flashSeq:[],fx:[],fxSeed:1,smoke:[],stars:[],pose:{n:'idle',t:9,dir:0},tapHint:false,endT:0,told:new Set(),cue:null,cueSeen:new Set()};}
 reset();setup();new ResizeObserver(requestSetup).observe(document.getElementById('stage'));
@@ -468,7 +474,7 @@ function render(){
     o.fillRect(Math.round(st.x)-r,Math.round(st.y),r*2+1,1);o.fillRect(Math.round(st.x),Math.round(st.y)-r,1,r*2+1);o.fillStyle=C.gold;o.fillRect(Math.round(st.x)-1,Math.round(st.y)-1,3,3);px(st.x,st.y,C.white);}o.globalAlpha=1;
   if(S.flash>0){o.globalAlpha=S.flashCol==='#000000'?0.45:0.3;o.fillStyle=S.flashCol;o.fillRect(0,0,W,H);o.globalAlpha=1;}
   // 남은 문제 막대 (마지막 바퀴는 분홍)
-  o.fillStyle='rgba(0,0,0,0.5)';o.fillRect(0,H-2,W,2);o.fillStyle=S.lap>=LAPS?C.fast:C.gold;o.fillRect(0,H-2,Math.round(W*(1-S.answered/S.qTotal)),2);
+  if(S.qTotal){o.fillStyle='rgba(0,0,0,0.5)';o.fillRect(0,H-2,W,2);o.fillStyle=S.lap>=LAPS?C.fast:C.gold;o.fillRect(0,H-2,Math.round(W*(1-S.answered/S.qTotal)),2);}
 
   ctx.imageSmoothingEnabled=false;
   let sx=0,sy=0;if(S.shakeT>0){const k=S.shakeAmp*clamp(S.shakeT/(S.shakeDur||S.shakeT),0,1);sx=Math.round((Math.random()*2-1)*k);sy=S.shakeAmp<2?0:Math.round((Math.random()*2-1)*k*0.6);}
@@ -507,13 +513,15 @@ function render(){
 // ---- HUD ----
 const el=id=>document.getElementById(id);
 let lastHud='';
-function hud(){const tut=S.mode==='tutorial',s=S.score.toLocaleString(),c=S.combo+' ×'+mult(),lp=tut?tutStage(Math.max(0,S.qn-1))+'/3':Math.max(1,S.lap)+'/'+LAPS;
+function hud(){const tut=S.mode==='tutorial',s=S.score.toLocaleString(),c=S.combo+' ×'+mult(),endless=S.mode==='endless',
+  lp=tut?tutStage(Math.max(0,S.qn-1))+'/3':endless?'♥'.repeat(Math.max(0,S.lives))+'♡'.repeat(LIVES-Math.max(0,S.lives)):Math.max(1,S.lap)+'/'+LAPS;
   const key=S.mode+s+c+lp;if(key===lastHud)return;lastHud=key;el('score').textContent=s;el('combo').textContent=c;el('lap').textContent=lp;
   for(const id of ['score','combo'])el(id).parentNode.style.visibility=tut?'hidden':''; // 튜토리얼은 점수 없음
-  el('lapLabel').textContent=tut?'단계':'바퀴';}
+  el('lapLabel').textContent=tut?'단계':endless?'체력':'바퀴';}
 
 // ---- F-11 기기 ID·닉네임 (로그인 없음) ----
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const WEIGHTS=(()=>{try{return JSON.parse(lsGet('wp-weights'))||{}}catch(e){return {}}})(); // F-06 단어별 가중치, 판이 끝나도 유지
 const DEVICE=lsGet('wp-device')||(()=>{const id=crypto.randomUUID();lsSet('wp-device',id);return id;})();
 async function api(path,opt={}){
   const r=await fetch(path,{...opt,headers:{'Content-Type':'application/json','X-Device-Id':DEVICE}});
@@ -525,7 +533,7 @@ const PAGE_T0=performance.now();let played=false,isRetry=false,lastRun=null;
 function start(mode='daily'){if(mode==='daily'&&!DAILY){loadDaily();return;}audio();if(pendingSetup)setup();reset(mode);S.p.x=CX;S.p.y=CY;S.state='play';
   // F-16: 페이지를 열고 첫 판까지 걸린 시간은 첫 판에만, 다시하기 여부는 판마다
   S.startedAt=new Date().toISOString();S.firstPlayMs=played?null:Math.round(performance.now()-PAGE_T0);S.retry=isRetry;played=true;isRetry=false;
-  el('ovReady').hidden=true;el('ovOver').hidden=true;el('copyField').hidden=true;el('copyBtn').textContent='기록 복사';lastHud='';}
+  show(null);el('copyField').hidden=true;el('copyBtn').textContent='기록 복사';lastHud='';}
 let overAt=0;
 async function startTutorial(){
   if(!TUT){const b=el('tutBtn');b.disabled=true;
@@ -543,9 +551,13 @@ function showResults(){
   if(S.mode==='tutorial')return finishTutorial();
   S.state='over';stopAllFly();overAt=performance.now();if(pendingSetup)setup();
   const endedAt=new Date().toISOString(),sec=(Date.parse(endedAt)-Date.parse(S.startedAt))/1000;
-  save(bestKey(),Math.max(load(bestKey()),S.score));
+  const endless=S.mode==='endless';
+  if(endless)lsSet('wp-weights',JSON.stringify(WEIGHTS));else save(bestKey(),Math.max(load(bestKey()),S.score));
   // F-10 결과: 점수, PERFECT·GOOD·오답 수, 소요 시간, 이번 판 오답 전체(판 기록과 같은 순서)
-  el('overTitle').textContent='데일리 완주! ('+S.answered+'문제)';
+  el('overTitle').textContent=(endless?'무한 모드 종료 (':'데일리 완주! (')+S.answered+'문제)';
+  // F-06 내 최고 기록 갱신 표시 (기기에 저장)
+  let bm='';if(endless){const b=load('wp-endless-best');if(S.score>b){save('wp-endless-best',S.score);bm=b?'최고 기록 갱신! (이전 '+b.toLocaleString()+'점)':'첫 기록!';}else bm='내 최고 기록 '+b.toLocaleString()+'점';}
+  el('bestMsg').textContent=bm;el('nickForm').hidden=endless;
   el('finalScore').textContent=S.score.toLocaleString();
   el('sPerfect').textContent=S.perfect;el('sGood').textContent=S.good;el('sWrong').textContent=S.wrongN+S.missN;
   el('sTime').textContent=Math.floor(sec/60)+':'+String(Math.round(sec%60)).padStart(2,'0');
@@ -554,14 +566,15 @@ function showResults(){
    for(const x of S.review){const li=document.createElement('li'),b=document.createElement('b'),sp=document.createElement('span'),sm=document.createElement('small');
      b.textContent=x.w;sp.textContent=x.m;sm.textContent=x.note;li.append(b,sp,sm);rv.appendChild(li);}}
   el('nickInput').value=lsGet('wp-nick')||'';el('rankBox').hidden=true;
-  el('ovOver').hidden=false;el('againBtn').focus({preventScroll:true});
+  show('ovOver');el('againBtn').focus({preventScroll:true});
   // F-13: 점수가 아니라 문제별 기록을 보낸다
-  lastRun={mode:'daily',date:DAILY.date,events:S.events,startedAt:S.startedAt,endedAt,firstPlayMs:S.firstPlayMs,retry:S.retry};
+  lastRun={mode:S.mode,date:DAILY?DAILY.date:undefined,events:S.events,startedAt:S.startedAt,endedAt,firstPlayMs:S.firstPlayMs,retry:S.retry};
   submitRun();
 }
 async function submitRun(){
   el('saveMsg').textContent='기록 저장 중…';el('retrySave').hidden=true;
   try{const r=await api('/api/runs',{method:'POST',body:JSON.stringify(lastRun)});
+    if(lastRun.mode!=='daily'){el('saveMsg').textContent='기록을 저장했어요';return;}
     el('saveMsg').textContent=r.counted?'오늘의 랭킹에 반영됐어요':'연습 판, 랭킹 미반영 (랭킹은 하루 첫 판만)';
     loadRanking();}
   catch(e){el('saveMsg').textContent='';el('retrySave').hidden=false;} // F-10: 저장 실패해도 결과는 그대로
@@ -585,21 +598,75 @@ el('nickForm').addEventListener('submit',async e=>{
 el('retrySave').addEventListener('click',submitRun);
 el('startBtn').addEventListener('click',()=>start());
 el('tutBtn').addEventListener('click',startTutorial);
-el('againBtn').addEventListener('click',()=>{if(performance.now()-overAt>400){isRetry=true;start();}});
+el('againBtn').addEventListener('click',()=>{if(performance.now()-overAt>400){isRetry=true;start(S.mode);}});
+el('homeBtn').addEventListener('click',()=>{S.state='ready';showReadyBest();show('ovReady');});
 el('copyBtn').addEventListener('click',()=>{
-  const txt='WORD PARRY · '+DAILY.date+' 데일리 · '+S.score.toLocaleString()+'점 · 맞힌 단어 '+S.correctN+' · PERFECT '+S.perfect;
+  const txt='WORD PARRY · '+(S.mode==='endless'?'무한 모드':DAILY.date+' 데일리')+' · '+S.score.toLocaleString()+'점 · 맞힌 단어 '+S.correctN+' · PERFECT '+S.perfect;
   const fb=()=>{const f=el('copyField');f.hidden=false;f.value=txt;f.select();el('copyBtn').textContent='직접 복사하세요';};
   try{navigator.clipboard.writeText(txt).then(()=>{el('copyBtn').textContent='복사됨';},fb);}catch(e){fb();}
 });
 el('stage').addEventListener('pointerdown',e=>{if(S.state==='play'){e.preventDefault();audio();press();}});
 window.addEventListener('keydown',e=>{
   if(e.code!=='Space'&&e.code!=='Enter')return;
-  if(e.target&&(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT')&&S.state!=='play')return; // 닉네임 입력 중엔 무시
+  if(e.target&&(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')&&S.state!=='play')return; // 닉네임 입력 중엔 무시
   e.preventDefault();if(e.repeat)return;
   if(S.state==='play')press();
   else if(S.state==='ready'&&el('ovReady').hidden===false)start();
-  else if(S.state==='over'&&performance.now()-overAt>500){isRetry=true;start();}
+  else if(S.state==='over'&&!el('ovOver').hidden&&performance.now()-overAt>500){isRetry=true;start(S.mode);}
 });
+
+// ---- F-07 범위 선택, F-08 단어장 편집 (저장은 F-15 /api/decks) ----
+let POOL=[],DECKS=[],editing=null;const SEL_SETS=new Set(),SEL_DECKS=new Set();
+function show(id){for(const o of ['ovReady','ovOver','ovRange','ovDecks','ovDeck'])el(o).hidden=o!==id;}
+const press_=(b,on)=>b.setAttribute('aria-pressed',on?'true':'false');
+for(let i=1;i<=30;i++){const b=document.createElement('button');b.type='button';b.textContent=(i*10-9)+'~'+i*10;press_(b,false);
+  b.addEventListener('click',()=>{SEL_SETS.has(i)?SEL_SETS.delete(i):SEL_SETS.add(i);press_(b,SEL_SETS.has(i));rangeCount();});el('setGrid').appendChild(b);}
+function rangeCount(){ // 고른 단어가 4개 미만이면 시작 버튼을 끄고 이유를 보여준다
+  const n=SEL_SETS.size*10+DECKS.filter(d=>SEL_DECKS.has(d.id)).reduce((s,d)=>s+d.items.length,0);
+  el('endlessBtn').disabled=n<DECK_MIN;el('rangeMsg').textContent=n<DECK_MIN?'세트를 골라 주세요':n+'단어';}
+function renderDecks(){
+  for(const id of [...SEL_DECKS])if(!DECKS.some(d=>d.id===id))SEL_DECKS.delete(id);
+  // 무한 모드 범위 선택: 고르기만. 단어장이 없으면 칸을 숨긴다
+  const pk=el('deckPick');pk.textContent='';el('rangeDecks').hidden=!DECKS.length;
+  for(const d of DECKS){const b=document.createElement('button');b.type='button';b.className='pick';b.textContent=d.name+' ('+d.items.length+')';press_(b,SEL_DECKS.has(d.id));
+    b.addEventListener('click',()=>{SEL_DECKS.has(d.id)?SEL_DECKS.delete(d.id):SEL_DECKS.add(d.id);press_(b,SEL_DECKS.has(d.id));rangeCount();});pk.appendChild(b);}
+  // 내 단어장 화면: 관리(편집)
+  const ul=el('deckList');ul.textContent='';
+  if(!DECKS.length){const li=document.createElement('li');li.className='empty';li.textContent='아직 없어요';ul.appendChild(li);}
+  for(const d of DECKS){const li=document.createElement('li'),n=document.createElement('span'),c=document.createElement('small'),e=document.createElement('button');
+    n.className='name';n.textContent=d.name;c.textContent=d.items.length+'개';e.type='button';e.className='edit';e.textContent='편집';e.setAttribute('aria-label',d.name+' 편집');
+    e.addEventListener('click',()=>openDeck(d));li.append(n,c,e);ul.appendChild(li);}
+  rangeCount();}
+async function loadDecks(){renderDecks();
+  try{DECKS=(await api('/api/decks')).decks;renderDecks();}catch(e){el('rangeMsg').textContent=el('decksMsg').textContent='내 단어장을 불러오지 못했어요';}}
+el('endlessHome').addEventListener('click',()=>{show('ovRange');loadDecks();});
+el('deckHome').addEventListener('click',()=>{el('decksMsg').textContent='';show('ovDecks');loadDecks();});
+for(const id of ['rangeBack','decksBack'])el(id).addEventListener('click',()=>{showReadyBest();show('ovReady');});
+el('endlessBtn').addEventListener('click',async()=>{const b=el('endlessBtn');b.disabled=true;
+  try{const sets=[...SEL_SETS].sort((a,b)=>a-b),ws=sets.length?(await api('/api/words?sets='+sets.join(','))).words:[];
+    const seen=new Set();POOL=[];
+    for(const x of [...ws,...DECKS.filter(d=>SEL_DECKS.has(d.id)).flatMap(d=>d.items)]){const k=x.word.toLowerCase();if(!seen.has(k)){seen.add(k);POOL.push({word:x.word,meaning:x.meaning});}}
+    if(POOL.length<DECK_MIN)el('rangeMsg').textContent='겹치는 단어를 빼면 '+POOL.length+'개예요. 4개 이상 골라 주세요';
+    else{isRetry=false;start('endless');}}
+  catch(e){el('rangeMsg').textContent='단어를 불러오지 못했어요. 다시 눌러 주세요';}
+  b.disabled=false;});
+function openDeck(d){editing=d||null;show('ovDeck');el('deckTitle').textContent=d?'단어장 편집':'새 단어장';
+  el('deckName').value=d?d.name:'';el('deckText').value=d?d.items.map(x=>x.word+', '+x.meaning).join('\n'):'';el('deckDel').hidden=!d;deckCheck();el('deckName').focus({preventScroll:true});}
+function deckCheck(){ // 붙여넣는 동안 바로 개수와 건너뛴 줄을 보여준다
+  const {items,skipped}=parseDeck(el('deckText').value),n=items.length,name=el('deckName').value.trim(),ok=n>=DECK_MIN&&n<=DECK_MAX&&!!name;
+  el('deckSave').disabled=!ok;
+  el('deckMsg').textContent='단어 '+n+'개'+(skipped?' · '+skipped+'줄 건너뜀':'')+(n<DECK_MIN?' · 4개 이상 필요':n>DECK_MAX?' · 최대 200개':'')+(name?'':' · 이름을 적어 주세요');
+  return ok?items:null;}
+el('deckText').addEventListener('input',deckCheck);el('deckName').addEventListener('input',deckCheck);
+el('newDeckBtn').addEventListener('click',()=>openDeck(null));
+el('deckSave').addEventListener('click',async()=>{const items=deckCheck();if(!items)return;el('deckSave').disabled=true;
+  try{DECKS=(await api('/api/decks',{method:'POST',body:JSON.stringify({id:editing?editing.id:undefined,name:el('deckName').value.trim(),items})})).decks;
+    show('ovDecks');renderDecks();el('decksMsg').textContent='저장했어요';}
+  catch(e){el('deckMsg').textContent='저장 실패, 다시 시도해 주세요';el('deckSave').disabled=false;}});
+el('deckDel').addEventListener('click',async()=>{if(!editing||!confirm('"'+editing.name+'" 단어장을 삭제할까요?'))return;
+  try{DECKS=(await api('/api/decks?id='+editing.id,{method:'DELETE'})).decks;show('ovDecks');renderDecks();el('decksMsg').textContent='삭제했어요';}
+  catch(e){el('deckMsg').textContent='삭제 실패, 다시 시도해 주세요';}});
+el('deckCancel').addEventListener('click',()=>show('ovDecks'));
 
 loadDaily();
 if(!lsGet('wp-tutorial')){el('ovReady').hidden=true;startTutorial();} // F-09 첫 방문이면 자동 시작
