@@ -5,7 +5,7 @@ import {accuracy,pct} from './stats.js';
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18,ORB_R=2,J_PERF=PERF_R+ORB_R,J_GOOD=GOOD_R+ORB_R; // parry zones = distance (px) from the player's chest. 원은 PERF_R·GOOD_R로 그리고, 판정은 탄 반지름만큼 넓게: 탄 가장자리가 원에 닿으면 들어온 것 (변경 12/4)
 const LATE_PERF=0.1,LATE_GOOD=0.2; // 가슴에 닿은 뒤 늦은 탭 여유(초): 0.1초까지 PERFECT, 0.2초까지 GOOD, 그 뒤 놓침
-const RETURN_K=12,WORD_DY=6,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
+const RETURN_K=4,WORD_DY=6,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',ghost:'#6fe3ff',blade:'#e8f1ff'};
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
@@ -522,7 +522,7 @@ const el=id=>document.getElementById(id);
 let lastHud='';
 function hud(){const tut=S.mode==='tutorial',s=S.score.toLocaleString(),c=S.combo+' ×'+mult(),endless=S.mode==='endless',
   lp=tut?tutStage(Math.max(0,S.qn-1))+'/3':endless?'♥'.repeat(Math.max(0,S.lives))+'♡'.repeat(LIVES-Math.max(0,S.lives)):Math.max(1,S.lap)+'/'+LAPS;
-  el('pauseBtn').hidden=S.state!=='play';
+  {const h=S.state!=='play';if(el('pauseBtn').hidden!==h)el('pauseBtn').hidden=h;} // 바뀔 때만 DOM을 건드림
   const key=S.mode+s+c+lp;if(key===lastHud)return;lastHud=key;el('score').textContent=s;el('combo').textContent=c;el('lap').textContent=lp;
   for(const id of ['score','combo'])el(id).parentNode.style.visibility=tut?'hidden':''; // 튜토리얼은 점수 없음
   el('lapLabel').textContent=tut?'단계':endless?'체력':'바퀴';}
@@ -576,7 +576,7 @@ function finishTutorial(){ // 끝나면 홈으로. 다음 방문부터 자동으
   S.state='ready';stopAllFly();lsSet('wp-tutorial','1');el('guide').hidden=true;
   api('/api/runs',{method:'POST',body:JSON.stringify({runKey:newKey(),mode:'tutorial',date:DAILY?DAILY.date:undefined,events:S.events,
     startedAt:S.startedAt,endedAt:new Date().toISOString(),firstPlayMs:S.firstPlayMs,retry:false})}).catch(()=>{});
-  el('bestReady').textContent='튜토리얼 완료! 이제 오늘의 데일리를 해 보세요.';el('ovReady').hidden=false;el('startBtn').focus({preventScroll:true});
+  el('bestReady').textContent='튜토리얼 완료. 이제 오늘의 데일리를 해 보세요';el('ovReady').hidden=false;el('startBtn').focus({preventScroll:true});
 }
 function showResults(){
   if(S.mode==='tutorial')return finishTutorial();
@@ -585,9 +585,9 @@ function showResults(){
   const endless=S.mode==='endless';
   if(endless)lsSet('wp-weights',JSON.stringify(WEIGHTS));else save(bestKey(),Math.max(load(bestKey()),S.score));
   // F-10 결과: 점수, PERFECT·GOOD·오답 수, 소요 시간, 이번 판 오답 전체(판 기록과 같은 순서)
-  el('overTitle').textContent=(endless?'무한 모드 종료 (':S.quit?'데일리 중단 (':'데일리 완주! (')+S.answered+'문제)';
+  el('overTitle').textContent=(endless?'무한 모드 종료 (':S.quit?'데일리 중단 (':'데일리 완주 (')+S.answered+'문제)';
   // F-06 내 최고 기록 갱신 표시 (기기에 저장)
-  let bm='';if(endless){const b=load('wp-endless-best');if(S.score>b){save('wp-endless-best',S.score);bm=b?'최고 기록 갱신! (이전 '+b.toLocaleString()+'점)':'첫 기록!';}else bm='내 최고 기록 '+b.toLocaleString()+'점';}
+  let bm='';if(endless){const b=load('wp-endless-best');if(S.score>b){save('wp-endless-best',S.score);bm=b?'최고 기록 갱신 (이전 '+b.toLocaleString()+'점)':'첫 기록';}else bm='내 최고 기록 '+b.toLocaleString()+'점';}
   el('bestMsg').textContent=bm;el('nickForm').hidden=endless;
   el('finalScore').textContent=S.score.toLocaleString();
   el('sPerfect').textContent=S.perfect;el('sGood').textContent=S.good;el('sMiss').textContent=S.missN;el('sWrong').textContent=S.wrongN; // 놓침은 손(타이밍), 잘못 벰은 머리(뜻 혼동)

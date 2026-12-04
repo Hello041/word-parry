@@ -10,7 +10,7 @@
 <style>
 /* Layout: phone-first full-height game; HUD floats over the top of the stage, overlays hold everything else */
 :root{
-  --bg:#0b0814; --panel:#1d1930; --line:#3a3258; --fg:#ece6f7; --muted:#9d94b8;
+  --bg:#0b0814; --panel:#1d1930; --line:#3a3258; --fg:#ece6f7; --muted:#9d94b8; --dim:#857ca3;
   --fire:#ff8a3d; --fast:#ff4f8b; --delay:#7ee08a; --gold:#ffe28a;
   --f-pixel:"Press Start 2P", ui-monospace, monospace;
   --f-head:"Do Hyeon", "Noto Sans KR", system-ui, sans-serif;
@@ -20,7 +20,8 @@
 }
 html,body{height:100%;margin:0}
 [hidden]{display:none!important}
-body{background:var(--bg);color:var(--fg);font:14px var(--f-body);overflow:hidden;
+/* 경기장 바닥과 같은 돌타일(11×9, 줄마다 엇갈림)을 4배 픽셀로 아주 흐리게: 메뉴 밖도 같은 결투장 */
+body{background:radial-gradient(ellipse at 50% 45%,rgba(11,8,20,0) 35%,rgba(5,3,10,.75)),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='20' shape-rendering='crispEdges'%3E%3Crect width='24' height='20' fill='%230b0814'/%3E%3Cg fill='%23130f1f'%3E%3Crect width='11' height='9'/%3E%3Crect x='12' width='11' height='9'/%3E%3Crect x='-6' y='10' width='11' height='9'/%3E%3Crect x='6' y='10' width='11' height='9'/%3E%3Crect x='18' y='10' width='11' height='9'/%3E%3C/g%3E%3Cg fill='%23181326'%3E%3Crect x='3' y='3' width='1' height='1'/%3E%3Crect x='16' y='5' width='1' height='1'/%3E%3Crect x='9' y='14' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E") 0 0/96px 80px var(--bg);image-rendering:pixelated;color:var(--fg);font:14px var(--f-body);overflow:hidden;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
   -webkit-tap-highlight-color:transparent;overscroll-behavior:none;touch-action:manipulation}
 /* F-17 고정 비율: 경기장은 모든 기기에서 112×200(약 9:16) 논리 크기. 화면에 들어가는 가장 큰 크기로 확대만 달라진다 (랭킹 공정성) */
@@ -31,10 +32,10 @@ body{background:var(--bg);color:var(--fg);font:14px var(--f-body);overflow:hidde
   touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;display:block}
 
-.hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:6px;padding:8px 8px 18px;
+.hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:8px;padding:8px 8px 16px;
   background:linear-gradient(rgba(11,8,20,.85),rgba(11,8,20,0));pointer-events:none;z-index:2}
 .hud .cell{flex:1;min-width:0}
-.hud small{display:block;font-size:.75em;color:var(--muted);letter-spacing:.08em;margin-bottom:3px;white-space:nowrap}
+.hud small{display:block;font-size:.75em;color:var(--muted);margin-bottom:4px;white-space:nowrap}
 .hud b{display:block;font-family:var(--f-pixel);font-size:1em;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}
 #hearts{color:var(--fast)}
 #mute,#pauseBtn{pointer-events:auto;flex:none;font-family:var(--f-pixel);font-size:.7em;background:rgba(20,17,34,.8);color:var(--muted);
@@ -46,17 +47,19 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .guide.cue{color:#fff;font-size:1.15em;border-color:var(--gold);background:rgba(58,38,8,.92);box-shadow:0 0 0 2px rgba(255,226,138,.35)}
 @media (prefers-reduced-motion:no-preference){.guide.cue{animation:cuePulse .8s ease-in-out infinite alternate}}
 @keyframes cuePulse{to{box-shadow:0 0 0 5px rgba(255,226,138,.15)}}
-.overlay{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:14px;
-  background:rgba(11,8,20,.82);text-align:center;padding:4.5em 18px 0;overflow-y:auto}
+.overlay{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:16px;
+  background:rgba(11,8,20,.84);text-align:center;padding:4.5em 16px 0;overflow-y:auto}
 .logo{font-family:var(--f-pixel);font-size:2.1em;color:var(--gold);text-shadow:0 3px 0 #7a2f4f;letter-spacing:.04em;margin:0}
-.seed{font-family:var(--f-pixel);font-size:.7em;color:var(--muted);letter-spacing:.08em}
+.seed{font-family:var(--f-pixel);font-size:.7em;color:var(--dim)}
 .overlay h2{margin:0;font-family:var(--f-head);font-weight:400;font-size:1.7em;text-wrap:balance}
+/* 이 게임의 표시: 화면 제목 아래 금색 칼자국 한 줄 (제목에만) */
+.overlay h2::after{content:"";display:block;width:2.4em;height:3px;margin:8px auto 0;background:var(--gold);clip-path:polygon(0 0,100% 0,88% 100%,12% 100%);box-shadow:inset 0 -1px 0 #b8893a}
 .overlay p{margin:0;color:var(--muted);font-size:1em;max-width:34ch;line-height:1.6}
 .btn{font-family:var(--f-pixel);font-size:1em;letter-spacing:.06em;color:#1a1424;background:var(--gold);border:0;border-radius:6px;
   padding:16px 28px;min-width:180px;cursor:pointer;box-shadow:0 4px 0 #b8893a}
 .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #b8893a}
 .btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);box-shadow:none;min-width:0;padding:12px 18px;font:700 .95em var(--f-body);letter-spacing:0}
-.stats{display:grid;grid-template-columns:repeat(2,minmax(0,9em));gap:10px 18px;font-size:.85em;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,9em));gap:12px 16px;font-size:.85em;color:var(--muted)}
 .stats .wide{grid-column:1/-1}
 .review #pvList{max-height:none}
 .review #pvList li{padding:4px 8px}
@@ -64,29 +67,31 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px;text-align:center}
 .days .bar{height:3.2em;display:flex;align-items:flex-end;background:var(--panel);border-radius:3px;overflow:hidden}
 .days .bar i{display:block;width:100%;background:var(--gold)}
-.days small{display:block;font-size:.8em;margin-top:2px}
-.stats b{display:block;font-family:var(--f-pixel);font-size:1.15em;color:var(--fg);font-weight:400;margin-top:5px;font-variant-numeric:tabular-nums}
+.days small{display:block;font-size:.8em;margin-top:4px;color:var(--dim)}
+.stats b{display:block;font-family:var(--f-pixel);font-size:1.15em;color:var(--fg);font-weight:400;margin-top:4px;font-variant-numeric:tabular-nums}
 .big{font-family:var(--f-pixel);font-size:2.4em;color:var(--gold)}
-.note{font-size:.85em!important;opacity:.8}
-.credit{font-size:.78em!important;line-height:1.5!important}.credit a{color:var(--muted)}
+.overlay .note{font-size:.85em;color:var(--dim)}
+.overlay .credit{font-size:.78em;line-height:1.5}.credit a{color:var(--muted)}
 .btn:disabled{opacity:.6;cursor:wait}
+.btn.ghost,.sets button,.pick,.review li .edit{transition:background-color .15s ease-out,border-color .15s ease-out}
+@media (hover:hover){.btn.ghost:hover,.sets button:hover,.pick:hover,.review li .edit:hover{background:var(--panel);border-color:var(--muted)}}
 .review{width:100%;max-width:24em;text-align:left;font-size:.9em;color:var(--muted)}
-.review ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:132px;overflow-y:auto}
-.review li{display:flex;gap:8px;align-items:baseline;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px;min-width:0}
+.review ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;max-height:132px;overflow-y:auto}
+.review li{display:flex;gap:8px;align-items:baseline;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0}
 .review li b{color:var(--gold);font-weight:700;flex:none}
 .review li span{color:var(--fg);flex:1;min-width:0}
 .review li small{color:var(--fast);font-size:.85em;flex:none}
 .review .empty{color:var(--delay)}
-.review ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px}
-.review ol li{display:grid;grid-template-columns:2.2em 1fr auto auto;gap:8px;align-items:baseline;padding:4px 8px;border-radius:4px;background:var(--panel);color:var(--fg)}
+.review ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
+.review ol li{display:grid;grid-template-columns:2.2em 1fr auto auto;gap:8px;align-items:baseline;padding:4px 8px;border-radius:6px;background:var(--panel);color:var(--fg)}
 .review ol li.me{outline:1px solid var(--gold)}
 .review ol li small{color:var(--muted)}
-.nick{display:flex;gap:6px;width:100%;max-width:21.6em}
-.nick input{flex:1;min-width:0;font:1.05em var(--f-body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
+.nick{display:flex;gap:8px;width:100%;max-width:24em}
+.nick input{flex:1;min-width:0;font:1.05em var(--f-body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px}
 #copyField{width:90%;max-width:23em;font-size:.9em;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
 .row{display:flex;gap:8px}
 /* 모든 화면 공통: 버튼은 아래쪽 같은 자리. 주요 버튼(금색) 위, 보조 버튼(홈으로·취소) 아래. 내용이 길어 스크롤돼도 버튼은 바닥에 붙어 있다 */
-.actions{margin-top:auto;position:sticky;bottom:0;width:100%;max-width:18em;display:flex;flex-direction:column;gap:8px;padding:10px 0 2.5em;
+.actions{margin-top:auto;position:sticky;bottom:0;width:100%;max-width:18em;display:flex;flex-direction:column;gap:8px;padding:12px 0 2.5em;
   background:linear-gradient(rgba(11,8,20,0),rgba(11,8,20,.95) 10px)}
 .actions .btn{width:100%;min-width:0;box-sizing:border-box}
 .actions .row .btn{flex:1}
@@ -97,7 +102,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .review li .name{flex:1;min-width:0;color:var(--fg)}
 .btn.kr{font:700 1em var(--f-body);letter-spacing:0}
 .review li .edit{flex:none;font:.85em var(--f-body);background:none;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:6px 8px;cursor:pointer}
-.field{width:100%;max-width:24em;box-sizing:border-box;font:1em var(--f-body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px}
+.field{width:100%;max-width:24em;box-sizing:border-box;font:1em var(--f-body);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px}
 textarea.field{resize:vertical;min-height:8em}
 @media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
 </style>
