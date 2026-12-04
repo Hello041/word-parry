@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   // 입력 검증 (신뢰 경계). 형식이 틀리면 400, 형식은 맞지만 게임에서 나올 수 없는 기록이면 422
   if (!MODES.includes(b.mode)) return fail(res, 400, 'mode');
   const events = Array.isArray(b.events) ? b.events : null;
-  if (!events || events.length === 0 || events.length > 1000) return fail(res, 400, 'events');
+  if (!events || events.length === 0 || events.length > 5000) return fail(res, 400, 'events'); // 무한 모드 긴 판·헛스윙이 많으면 1000줄을 넘어 저장이 계속 실패하던 것 (12/5)
   for (const e of events) {
     if (!e || !RESULTS.includes(e.result) || !Number.isInteger(e.t) || e.t < 0) return fail(res, 400, 'event');
     if (e.word != null && (typeof e.word !== 'string' || e.word.length > 60)) return fail(res, 400, 'event');

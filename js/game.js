@@ -5,7 +5,7 @@ import {accuracy,pct} from './stats.js';
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18,ORB_R=2,J_PERF=PERF_R+ORB_R,J_GOOD=GOOD_R+ORB_R; // parry zones = distance (px) from the player's chest. 원은 PERF_R·GOOD_R로 그리고, 판정은 탄 반지름만큼 넓게: 탄 가장자리가 원에 닿으면 들어온 것 (변경 12/4)
 const LATE_PERF=0.1,LATE_GOOD=0.2; // 가슴에 닿은 뒤 늦은 탭 여유(초): 0.1초까지 PERFECT, 0.2초까지 GOOD, 그 뒤 놓침
-const RET_HOLD=0.25,RET_DUR=0.9,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
+const LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',blade:'#e8f1ff'};
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
@@ -145,12 +145,12 @@ document.getElementById('mute').addEventListener('click',e=>{e.stopPropagation()
 document.getElementById('mute').addEventListener('pointerdown',e=>e.stopPropagation());
 
 // ---- canvas ----
-const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d',{alpha:false}); // 불투명: 합성 비용을 줄인다
 const off=document.createElement('canvas');off.width=W;off.height=H;const o=off.getContext('2d');
 const lc=document.createElement('canvas');lc.width=W;lc.height=H;const l=lc.getContext('2d');
 const bg=document.createElement('canvas');bg.width=W;bg.height=H;
 const PFX=window.PFX,fxc=document.createElement('canvas'),fxx=fxc.getContext('2d');let pframe=null,pimg=null;
-let K=4,pendingSetup=false;
+let K=4,pendingSetup=false,drewIdle=false; // drewIdle: 홈·결과 화면에서는 한 번만 그리고 멈춘다
 // Logical pixel size follows the stage's shape: short side ~112 px, so portrait phones get a tall arena.
 function setup(){
   const r=document.getElementById('stage').getBoundingClientRect(),dpr=window.devicePixelRatio||1;
@@ -160,7 +160,7 @@ function setup(){
   BRAZIERS=[[AX0+8,AY0+6],[AX1-8,AY0+6],[AX0+8,AY1-2],[AX1-8,AY1-2]];
   for(const c of [off,lc,bg,fxc]){c.width=W;c.height=H;}
   if(PFX){pframe=PFX.createFrame(W,H);pimg=new ImageData(W,H);}
-  cv.width=W*K;cv.height=H*K;drawBg();pendingSetup=false;
+  cv.width=W*K;cv.height=H*K;drawBg();pendingSetup=false;drewIdle=false;
   if(S&&S.state!=='play'&&S.state!=='ending'){S.p.x=CX;S.p.y=CY;}
 }
 function requestSetup(){if(S&&(S.state==='play'||S.state==='ending'))pendingSetup=true;else setup();}
@@ -230,7 +230,7 @@ let S;
 function reset(mode='daily'){stopAllFly();const ws=mode==='tutorial'?TUT:mode==='endless'?POOL:DAILY?DAILY.words:[];S={mode,state:'ready',now:0,attacks:[],qn:0,q:null,nextQAt:1.2,review:[],correctN:0,score:0,combo:0,maxCombo:0,perfect:0,good:0,hits:0,
   words:ws,lap:0,order:[],again:new Set(),qTotal:mode==='endless'?0:(mode==='tutorial'?1:LAPS)*ws.length,lives:LIVES,prevWord:null,answered:0,wrongN:0,missN:0,events:[],pair:null,
   freeze:0,cooldown:0,p:{x:CX,y:CY,face:1},dash:null,knock:null,after:[],slashes:[],swings:[],parts:[],souls:[],texts:[],rings:[],
-  hurt:9,shakeT:0,shakeAmp:0,shakeDur:0,flash:0,flashCol:C.white,flashSeq:[],fx:[],fxSeed:1,smoke:[],stars:[],pose:{n:'idle',t:9,dir:0},tapHint:false,endT:0,told:new Set(),cue:null,cueSeen:new Set()};}
+  hurt:9,shakeT:0,shakeAmp:0,shakeDur:0,flash:0,flashCol:C.white,flashSeq:[],fx:[],fxSeed:1,smoke:[],stars:[],pose:{n:'idle',t:9,dir:0},tapHint:false,endT:0,cue:null,cueSeen:new Set()};}
 reset();setup();new ResizeObserver(requestSetup).observe(document.getElementById('stage'));
 
 const mult=()=>multOf(S.combo);
@@ -246,11 +246,11 @@ function sparks(x,y,n,cols,spd,dir){for(let i=0;i<n;i++){const a=(dir==null?Math
 function souls(x,y,n){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2;S.souls.push({x,y,vx:Math.cos(a)*30,vy:Math.sin(a)*30-20,t:0})}}
 function popText(s,x,y,c){S.texts.push({s,x,y,t:0,c})}
 const chest=()=>({x:S.p.x,y:S.p.y-5});
-function placeEnemy(a){const p={x:CX,y:CY};let ang=a.ang; // 주인공이 돌아올 가운데 기준으로 배치
+function placeEnemy(a){const p={x:S.p.x,y:S.p.y};let ang=a.ang; // 주인공은 가운데로 돌아오지 않고 벤 자리에 남는다: 지금 서 있는 곳 기준으로 배치 (변경 12/5)
   for(let i=0;i<8;i++){a.ex=clamp(p.x+Math.cos(ang)*a.R,AX0+6,AX1-6);a.ey=clamp(p.y+Math.sin(ang)*a.R*YF,AY0+10,AY1-2);
     if(Math.hypot(a.ex-p.x,a.ey-p.y)>=a.R*0.8)break;ang+=Math.PI/4;}
   a.placed=true;
-  if(a.arrive){const c={x:CX,y:CY-5},e=eBody(a);a.spawn=Math.max(S.now+0.4,a.arrive-Math.hypot(e.x-c.x,e.y-c.y)/a.speed);}} // 실제 거리로 도착 시각 맞춤
+  if(a.arrive){const c=chest(),e=eBody(a);a.spawn=Math.max(S.now+0.4,a.arrive-Math.hypot(e.x-c.x,e.y-c.y)/a.speed);}} // 실제 거리로 도착 시각 맞춤
 function eBody(a){return{x:a.ex,y:a.ey-6+Math.sin(S.now*3+a.ang)*1.2}}
 
 function orbPos(a){
@@ -273,8 +273,7 @@ function press(){
   else if(best&&bd<=J_GOOD){logEv('good');showPair(false);deflect(best);S.correctN++;solved(best);}
   else{logEv('whiff');S.cooldown=0.3;sfx.whiff();S.pose={n:'follow',t:0,dir:S.p.face>0?0:Math.PI};S.swings.push({x:S.p.x,y:S.p.y-5,dir:S.p.face>0?0:Math.PI,t:0,c:'#9d94b8'});popText('WHIFF',S.p.x,S.p.y+16,'#9d94b8');}
 }
-function finishDash(){const D=S.dash;if(!D)return;S.p.x=D.tx;S.p.y=D.ty;S.dash=null;contact(D.a);back();}
-function back(){S.ret={fx:S.p.x,fy:S.p.y,t:-RET_HOLD};} // 벤 자리에 잠깐 머문 뒤 가운데로
+function finishDash(){const D=S.dash;if(!D)return;S.p.x=D.tx;S.p.y=D.ty;S.dash=null;contact(D.a);}
 function counter(a){
   flyStop(a);
   if(S.dash)finishDash();
@@ -337,8 +336,7 @@ function update(dt){
   if(S.dash){const D=S.dash;D.t+=dt;const k=1-Math.pow(1-Math.min(1,D.t/D.dur),2);
     p.x=lerp(D.fx,D.tx,k);p.y=lerp(D.fy,D.ty,k);S.after.push({x:p.x,y:p.y,face:p.face,t:0});
     if(D.t>=D.dur)finishDash();}
-  else if(S.knock){const N=S.knock;N.t+=dt;const f=1-N.t/N.dur;p.x+=N.vx*dt*f;p.y+=N.vy*dt*f;if(N.t>=N.dur){S.knock=null;back();}}
-  else if(S.ret){const R=S.ret;R.t+=dt;if(R.t>0){const u=Math.min(1,R.t/RET_DUR),k=u*u*(3-2*u);p.x=lerp(R.fx,CX,k);p.y=lerp(R.fy,CY,k);if(u>0.15&&u<0.75)S.after.push({x:p.x,y:p.y,face:p.face,t:0});if(u>=1)S.ret=null;}} // 돌진·넉백 뒤 1.15초 안에 가운데로 (다음 문제 첫 발사는 정답 뒤 약 1.4초) (변경 12/4: 느리게 돌아오면 탄이 움직이는 몸을 따라가다 겹침, 바로 튀어 돌아오면 정적으로 보임)
+  else if(S.knock){const N=S.knock;N.t+=dt;const f=1-N.t/N.dur;p.x+=N.vx*dt*f;p.y+=N.vy*dt*f;if(N.t>=N.dur)S.knock=null;}
   p.x=clamp(p.x,AX0+4,AX1-4);p.y=clamp(p.y,AY0+8,AY1);afterTick(dt);
   if(dt>0){const m=Math.min(1,dt*12);S.vx=(S.vx||0)+((p.x-ox)/dt-(S.vx||0))*m;S.vy=(S.vy||0)+((p.y-oy)/dt-(S.vy||0))*m;} // 머플러용 속도
   if(S.state==='play'&&!S.q&&S.now>=S.nextQAt&&!newQuestion())finish(true); // 모든 문제를 냈으면 결과로 (F-05)
@@ -346,7 +344,7 @@ function update(dt){
   for(const a of S.attacks){
     if(!a.placed&&S.now>a.spawn-0.75){placeEnemy(a);if(S.state==='play')sfx.summon(a.kind);}
     if(a.state==='fly'){
-      if(S.state==='play'&&!S.told.has(a)&&S.now>a.spawn-0.32){S.told.add(a);if(a.kind==='fast')sfx.tell();}
+      if(S.state==='play'&&!a.told&&S.now>a.spawn-0.32){a.told=true;if(a.kind==='fast')sfx.tell();}
       if(S.now>=a.spawn){
         if(!a.fired){const e=eBody(a);a.fired=true;a.x=e.x;a.y=e.y;a.moved=0;a.dist0=Math.hypot(e.x-p.x,e.y-p.y+5);if(S.state==='play'){sfx.fire(a.kind);flyStart(a);}}
         const c=chest(),dx=c.x-a.x,dy=c.y-a.y,dd=Math.hypot(dx,dy)||1;
@@ -361,6 +359,8 @@ function update(dt){
       puff(e.x,e.y+2,4);souls(e.x,e.y,2);sfx.pop();shake(0.08,1);}}
     if(a.fade>=0)a.fade+=dt;
   }
+  // 끝난 적·탄은 목록에서 뺀다 (무한 모드에서 목록이 끝없이 커져 매 프레임 도는 비용이 늘던 것)
+  S.attacks=S.attacks.filter(a=>!(a.state==='done'&&!(a.hitT>0)&&(!a.split||a.split.t>=0.35)&&(!a.alive||a.fade>=0.4)));
   if(S.mode==='tutorial'&&S.state==='play'&&!S.cue)tutCues();
 }
 function fxTick(dt){
@@ -385,9 +385,12 @@ function fxTick(dt){
 function afterTick(dt){for(const a of S.after)a.t+=dt;S.after=S.after.filter(a=>a.t<0.22);}
 
 function ringEl(x,y,rx,ry,col,alpha){o.globalAlpha=alpha;o.fillStyle=col;const n=Math.ceil(rx*8);for(let k=0;k<n;k++){const a=k/n*Math.PI*2;o.fillRect(Math.round(x+Math.cos(a)*rx),Math.round(y+Math.sin(a)*ry),1,1);}o.globalAlpha=1;}
-function ringPx(x,y,r,col,alpha,dotted){const seen=new Set(),n=Math.ceil(Math.PI*2*r*1.5);o.globalAlpha=alpha;o.fillStyle=col;let i=0;
-  for(let k=0;k<n;k++){const a=k/n*Math.PI*2,X=Math.round(x+Math.cos(a)*r),Y=Math.round(y+Math.sin(a)*r),key=X+','+Y;if(seen.has(key))continue;seen.add(key);
-    if(!dotted||(i++%3)!==2)o.fillRect(X,Y,1,1);}o.globalAlpha=1;}
+const RINGS={}; // 반지름별 원 픽셀 위치를 한 번만 계산 (매 프레임 Set·문자열을 만들던 것)
+function ringPts(r,dotted){const k0=r+(dotted?'d':'');if(RINGS[k0])return RINGS[k0];const seen=new Set(),pts=[],n=Math.ceil(Math.PI*2*r*1.5);let i=0;
+  for(let k=0;k<n;k++){const a=k/n*Math.PI*2,X=Math.round(Math.cos(a)*r),Y=Math.round(Math.sin(a)*r),key=X+','+Y;if(seen.has(key))continue;seen.add(key);if(!dotted||(i++%3)!==2)pts.push(X,Y);}
+  return RINGS[k0]=pts;}
+function ringPx(x,y,r,col,alpha,dotted){const p=ringPts(r,dotted),X=Math.round(x),Y=Math.round(y);o.globalAlpha=alpha;o.fillStyle=col;
+  for(let i=0;i<p.length;i+=2)o.fillRect(X+p[i],Y+p[i+1],1,1);o.globalAlpha=1;}
 function arc(x,y,dir,r0,r1,spread,col,alpha){o.globalAlpha=alpha;for(let k=-spread;k<=spread;k+=0.07){const w=1-Math.abs(k)/spread;const rr=r1-(r1-r0)*w;
   for(let r=rr;r<=r1;r+=1)px(x+Math.cos(dir+k)*r,y+Math.sin(dir+k)*r*0.8,w>0.6?C.white:col);}o.globalAlpha=1;}
 
@@ -462,9 +465,7 @@ function render(){
   for(const a of S.attacks){
     if(!((a.state==='fly'&&S.now>=a.spawn)||a.state==='reflect'))continue;
     const q=orbPos(a),c=a.state==='reflect'?C.gold:KIND_COL[a.kind];
-    if(a.state==='fly'&&q.dx!=null)for(let k=1;k<=3;k++){o.globalAlpha=0.7-k*0.18;px(q.x+q.dx*k*2,q.y+q.dy*k*2,c);}o.globalAlpha=1;
-    o.fillStyle=c;o.fillRect(Math.round(q.x)-1,Math.round(q.y)-1,3,3);px(q.x,q.y-2,c);px(q.x,q.y+2,c);px(q.x-2,q.y,c);px(q.x+2,q.y,c);px(q.x,q.y,C.white);
-    glow(q.x,q.y,8,c,0.5);
+    glow(q.x+0.5,q.y+0.5,8,c,0.5); // 탄 몸통은 아래 화면 해상도 단계에서 그린다
   }
   for(const s of S.swings)arc(s.x,s.y,s.dir,5,9,1.0,s.c,1-s.t/0.12);
   for(const s of S.slashes)glow(s.x,s.y,14,C.gold,0.45*(1-s.t/0.22));
@@ -497,13 +498,20 @@ function render(){
   let sx=0,sy=0;if(S.shakeT>0){const k=S.shakeAmp*clamp(S.shakeT/(S.shakeDur||S.shakeT),0,1);sx=Math.round((Math.random()*2-1)*k);sy=S.shakeAmp<2?0:Math.round((Math.random()*2-1)*k*0.6);}
   ctx.fillStyle='#0b0814';ctx.fillRect(0,0,cv.width,cv.height);
   ctx.drawImage(off,sx*K,sy*K,W*K,H*K);
+  // 탄: 픽셀 크기(K)는 그대로, 위치만 화면 픽셀 단위로. 초당 40px라 게임 픽셀 단위면 0.67칸씩 가서 한 칸·멈춤이 섞여 끊겨 보인다 (변경 12/5)
+  const cell=(x,y,w,h,col,al)=>{ctx.globalAlpha=al;ctx.fillStyle=col;ctx.fillRect(Math.round((x+sx)*K),Math.round((y+sy)*K),w*K,h*K);};
+  for(const a of S.attacks){if(!((a.state==='fly'&&S.now>=a.spawn)||a.state==='reflect'))continue;
+    const q=orbPos(a),c=a.state==='reflect'?C.gold:KIND_COL[a.kind];
+    if(a.state==='fly'&&q.dx!=null)for(let k=1;k<=3;k++)cell(q.x+q.dx*k*2,q.y+q.dy*k*2,1,1,c,0.7-k*0.18);
+    cell(q.x-1,q.y-1,3,3,c,1);cell(q.x,q.y-2,1,1,c,1);cell(q.x,q.y+2,1,1,c,1);cell(q.x-2,q.y,1,1,c,1);cell(q.x+2,q.y,1,1,c,1);cell(q.x,q.y,1,1,C.white,1);}
+  ctx.globalAlpha=1;
   ctx.textAlign='center';ctx.textBaseline='middle';
   // English words ride on the shots; crisp text over the pixel layer
-  {const c=chest();ctx.lineJoin='round';
+  {const c=chest();ctx.lineJoin='round';ctx.font='700 '+Math.round(4.6*K)+'px "Noto Sans KR", system-ui, sans-serif';
    for(const a of S.attacks){const showing=(a.state==='fly'&&a.fired)||a.state==='reflect',telling=a.state==='fly'&&!a.fired&&a.placed&&S.now>a.spawn-0.35;
     if(!showing&&!telling)continue;const q=showing?orbPos(a):eBody(a),inR=a.state==='fly'&&showing&&Math.hypot(q.x-c.x,q.y-c.y)<=J_GOOD;
-    ctx.globalAlpha=telling?0.6:1;ctx.font='700 '+Math.round(4.6*K)+'px "Noto Sans KR", system-ui, sans-serif';
-    const X=Math.round((Math.round(q.x)+0.5+sx)*K),Y=Math.round((Math.round(q.y)+0.5+(showing?0:-6)+sy)*K);ctx.lineWidth=K*1.2; // 날아가는 단어는 판정 위치(탄) 정중앙에: 보이는 대로 판정, 픽셀 탄·원과 같은 반 픽셀 중심, 화면 픽셀에 딱 맞춰 흐려지지 않게 (12/4에 탄 아래로 옮겼다가 글자를 보고 누르면 0.15초 어긋나 되돌림)
+    ctx.globalAlpha=telling?0.6:1;
+    const X=Math.round((q.x+0.5+sx)*K),Y=Math.round((q.y+0.5+(showing?0:-6)+sy)*K);ctx.lineWidth=K*1.2; // 날아가는 단어는 판정 위치(탄) 정중앙에: 보이는 대로 판정, 탄 몸통과 같은 중심, 화면 픽셀 단위로 매끄럽게 움직이되 흐려지지 않게 (12/4에 탄 아래로 옮겼다가 글자를 보고 누르면 0.15초 어긋나 되돌림)
     ctx.strokeStyle='#0b0814';ctx.strokeText(a.word,X,Y);
     ctx.fillStyle=a.state==='reflect'||inR?C.gold:'#ffffff';ctx.fillText(a.word,X,Y);}
    ctx.globalAlpha=1;
@@ -619,7 +627,7 @@ async function submitRun(){
     if(lastRun.mode!=='daily'){el('saveMsg').textContent='기록을 저장했어요';return;}
     el('saveMsg').textContent=r.counted?'오늘의 랭킹에 반영됐어요':'연습 판, 랭킹 미반영 (랭킹은 하루 첫 판만)';
     loadRanking();}
-  catch(e){if(e.status===422){el('saveMsg').textContent='기록이 올바르지 않아 저장하지 않았어요';return;} // F-13 거절은 다시 보내도 같음
+  catch(e){if(e.status===422||e.status===400){el('saveMsg').textContent='기록이 올바르지 않아 저장하지 않았어요';return;} // F-13 거절·형식 오류는 다시 보내도 같음
     el('saveMsg').textContent='';el('retrySave').hidden=false;} // F-10: 저장 실패해도 결과는 그대로
 }
 async function loadRanking(p='rank'){ // F-14. p='rank'는 결과 화면, 'rk'는 홈의 랭킹 화면
@@ -772,6 +780,7 @@ function debugDraw(){if(!DEBUG)return;const lat=ac?Math.round(((ac.baseLatency||
   ctx.fillStyle='#7ee08a';ctx.fillText('fps '+Math.round(DBG.fps)+' · tap '+DBG.tap+'ms · audio '+lat+'ms · slow '+DBG.slow,2*K,(H-11)*K);}
 function loop(t){const ms=t-last,dt=Math.min(0.05,ms/1000);last=t;
   if(DEBUG){DBG.fps=DBG.fps*0.9+100/Math.max(1,ms);if(ms>50)DBG.slow++;if(DBG.pend!=null){DBG.tap=Math.round(t-DBG.pend);DBG.pend=null;}}
-  update(dt);render();hud();debugDraw();requestAnimationFrame(loop);}
+  update(dt);const idle=(S.state!=='play'&&S.state!=='ending')||S.paused;if(!idle||!drewIdle){render();drewIdle=idle;} // 메뉴·일시정지 중엔 다시 그리지 않음: 폰 발열로 인한 성능 저하 방지
+  hud();debugDraw();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 })();
