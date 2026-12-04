@@ -186,17 +186,16 @@ function drawBg(){const g=bg.getContext('2d'),r=mulberry32(11);g.clearRect(0,0,W
   for(const [bx,by] of BRAZIERS){g.fillStyle='#16121f';g.fillRect(bx-3,by-1,7,3);g.fillStyle='#5a4636';g.fillRect(bx-3,by-2,7,2);g.fillStyle='#3a2c22';g.fillRect(bx-1,by+1,3,3);}
 }
 
+// 몸은 작게(5×8), 칼은 크게: 작은 검객이 큰 칼을 든 대비 (변경 12/4)
 const PLAYER=[
-"..kkk..",
-".kHHHk.",
-".kHvHk.",
-"..kfk..",
-".kCAAk.",
-"kCCAAAk",
-"kCAAAAk",
-".kAAAk.",
-".kb.bk.",
-".kk.kk."];
+".kkk.",
+"kHHHk",
+"kHvHk",
+".kfk.",
+"kCAAk",
+"kCAAk",
+".b.b.",
+"kk.kk"];
 const PPAL={k:'#16121f',H:'#c9c3d6',v:'#2a2440',f:'#e0b89a',A:'#4fa3a5',C:'#2a4f62',b:'#5a4636'};
 const ENEMY=[
 "..kkkkk..",
@@ -385,15 +384,18 @@ function arc(x,y,dir,r0,r1,spread,col,alpha){o.globalAlpha=alpha;for(let k=-spre
   for(let r=rr;r<=r1;r+=1)px(x+Math.cos(dir+k)*r,y+Math.sin(dir+k)*r*0.8,w>0.6?C.white:col);}o.globalAlpha=1;}
 
 // sword pose: guard -> instant extreme wind-up -> strike held through the freeze -> long follow-through -> guard
-function drawSword(){const P=S.pose,f=S.p.face,hx=S.p.x+f*2,hy=S.p.y-4;let ang=null,len=8;
+// 큰 칼: 손잡이 + 금색 코등이 + 2px 칼날(밝은 날·어두운 등). 대기 땐 어깨 뒤로 비스듬히 세움
+function drawSword(){const P=S.pose,f=S.p.face,hx=S.p.x+f*2,hy=S.p.y-4;let ang=-Math.PI/2-f*0.45,len=10;
   const side=Math.cos(P.dir)>=0?1:-1;
-  if(P.n==='ready')ang=P.dir+Math.PI*0.85*side;
-  else if(P.n==='strike'&&P.t<0.07){ang=P.dir;len=10;}
-  else if((P.n==='strike'||P.n==='follow')&&P.t<0.28){ang=P.dir+1.5*side;len=8;}
-  if(ang===null){px(hx+f,hy,'#7a5a3a');line(hx+f*2,hy-1,hx+f*3,hy-6,C.blade);return;}
-  const bx=hx+Math.cos(ang)*2,by=hy+Math.sin(ang)*2;
-  px(hx,hy,'#7a5a3a');line(bx,by,hx+Math.cos(ang)*len,hy+Math.sin(ang)*len,C.blade);
-  if(P.n==='strike'&&P.t<0.07)px(hx+Math.cos(ang)*len,hy+Math.sin(ang)*len,C.white);}
+  if(P.n==='ready'){ang=P.dir+Math.PI*0.85*side;len=11;}
+  else if(P.n==='strike'&&P.t<0.07){ang=P.dir;len=14;}
+  else if((P.n==='strike'||P.n==='follow')&&P.t<0.28){ang=P.dir+1.5*side;len=12;}
+  const cx=Math.cos(ang),cy=Math.sin(ang),nx=-cy,ny=cx,gx=hx+cx,gy=hy+cy,tx=hx+cx*len,ty=hy+cy*len;
+  line(hx-cx*2,hy-cy*2,hx,hy,'#7a5a3a');                          // 손잡이
+  line(gx+cx+nx,gy+cy+ny,tx-cx+nx,ty-cy+ny,'#8a9cc0');             // 칼등(어두운 면)
+  line(gx+cx,gy+cy,tx,ty,C.blade);                                  // 칼날
+  line(gx+nx*2,gy+ny*2,gx-nx*2,gy-ny*2,C.gold);                     // 코등이
+  if(P.n==='strike'&&P.t<0.07)px(tx,ty,C.white);}
 
 function render(){
   const t=performance.now()/1000;
@@ -406,14 +408,14 @@ function render(){
   // shadows
   o.fillStyle='rgba(5,3,10,0.6)';
   for(const a of live){o.fillRect(Math.round(a.ex)-3,Math.round(a.ey)+1,7,1);}
-  if(!S.dash)o.fillRect(Math.round(S.p.x)-3,Math.round(S.p.y)+1,7,1);
+  if(!S.dash)o.fillRect(Math.round(S.p.x)-2,Math.round(S.p.y)+1,5,1);
   // actors sorted by y
   const actors=live.map(a=>({y:a.ey,draw:()=>{const e=eBody(a),tell=a.state==='fly'&&S.now>a.spawn-0.32&&S.now<a.spawn+0.05;
     const fadeIn=clamp((S.now-(a.spawn-0.75))/0.3,0,1),fadeOut=a.fade>=0?1-a.fade/0.4:1;o.globalAlpha=fadeIn*fadeOut;
     if(a.hitT>0){const j=Math.floor(a.hitT*60)%2?2:-2;spr(ENEMY,e.x-4+j,e.y-4,EPAL,{flip:a.ex>S.p.x,flash:Math.floor(a.hitT*40)%2?C.white:KIND_COL[a.kind]});}
     else spr(ENEMY,e.x-4+(tell?(Math.random()<0.5?-1:1):0),e.y-4,EPAL,{flip:a.ex>S.p.x});o.globalAlpha=1;}}));
   const hurt=S.hurt<0.35,blink=hurt&&Math.floor(S.hurt*30)%2===0;
-  const drawPlayer=()=>{spr(PLAYER,S.p.x-3,S.p.y-9,PPAL,{flip:S.p.face<0,flash:blink?C.white:null});drawSword();};
+  const drawPlayer=()=>{spr(PLAYER,S.p.x-2,S.p.y-7,PPAL,{flip:S.p.face<0,flash:blink?C.white:null});drawSword();};
   actors.push({y:S.p.y,draw:drawPlayer});
   actors.sort((a,b)=>a.y-b.y).forEach(a=>a.draw());
 
@@ -441,7 +443,7 @@ function render(){
     ringEl(a.ex,a.ey+1,rx,rx*0.45,c,age<0.35?0.95:0.4);
     if(age<0.25){const pa=1-age/0.25;o.globalAlpha=pa;o.fillStyle=c;o.fillRect(Math.round(a.ex)-1,Math.round(a.ey)-20,3,21);
       o.fillStyle=C.white;o.fillRect(Math.round(a.ex),Math.round(a.ey)-20,1,21);o.globalAlpha=1;glow(a.ex,a.ey-8,14,c,0.6*pa);}}
-  for(let i=0;i<S.after.length;i+=2){const a=S.after[i];o.globalAlpha=0.6*(1-a.t/0.22);spr(PLAYER,a.x-3,a.y-9,PPAL,{flip:a.face<0,flash:C.ghost});}
+  for(let i=0;i<S.after.length;i+=2){const a=S.after[i];o.globalAlpha=0.6*(1-a.t/0.22);spr(PLAYER,a.x-2,a.y-7,PPAL,{flip:a.face<0,flash:C.ghost});}
   o.globalAlpha=1;
   // parry zones: outer dotted ring = GOOD, inner solid ring = PERFECT; they light up while a shot is inside
   {const c=chest();let inGood=false,inPerf=false;
@@ -668,7 +670,7 @@ async function shareCard(){
 el('shareBtn').addEventListener('click',async()=>{const b=el('shareBtn');b.disabled=true;
   try{const m=await shareCard();if(m)b.textContent=m;}catch(e){b.textContent='실패';}
   b.disabled=false;});
-el('stage').addEventListener('pointerdown',e=>{if(S.state==='play'){e.preventDefault();audio();press();}});
+el('stage').addEventListener('pointerdown',e=>{if(S.state==='play'){e.preventDefault();if(DEBUG)DBG.pend=e.timeStamp;audio();press();}});
 window.addEventListener('keydown',e=>{
   if(e.code!=='Space'&&e.code!=='Enter')return;
   if(e.target&&(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')&&S.state!=='play')return; // 닉네임 입력 중엔 무시
@@ -755,6 +757,13 @@ el('deckCancel').addEventListener('click',()=>show('ovDecks'));
 loadDaily();
 if(!lsGet('wp-tutorial')){el('ovReady').hidden=true;startTutorial();} // F-09 첫 방문이면 자동 시작
 let last=performance.now();
-function loop(t){const dt=Math.min(0.05,(t-last)/1000);last=t;update(dt);render();hud();requestAnimationFrame(loop);}
+// ?debug: FPS, 탭 → 다음 화면 갱신까지 지연(ms), 소리 출력 지연(ms). 입력이 늦게 느껴지는 원인을 재기 위한 것
+const DEBUG=/[?&]debug/.test(location.search),DBG={fps:60,tap:0,slow:0,pend:null};
+function debugDraw(){if(!DEBUG)return;const lat=ac?Math.round(((ac.baseLatency||0)+(ac.outputLatency||0))*1000):'-';
+  ctx.font=Math.round(4*K)+'px monospace';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(0,(H-12)*K,W*K,10*K);
+  ctx.fillStyle='#7ee08a';ctx.fillText('fps '+Math.round(DBG.fps)+' · tap '+DBG.tap+'ms · audio '+lat+'ms · slow '+DBG.slow,2*K,(H-11)*K);}
+function loop(t){const ms=t-last,dt=Math.min(0.05,ms/1000);last=t;
+  if(DEBUG){DBG.fps=DBG.fps*0.9+100/Math.max(1,ms);if(ms>50)DBG.slow++;if(DBG.pend!=null){DBG.tap=Math.round(t-DBG.pend);DBG.pend=null;}}
+  update(dt);render();hud();debugDraw();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 })();
