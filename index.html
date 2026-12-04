@@ -34,7 +34,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 
 .hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:8px;padding:8px 8px 16px;
   background:linear-gradient(rgba(11,8,20,.85),rgba(11,8,20,0));pointer-events:none;z-index:2}
-.hud .cell{flex:1;min-width:0}
+.hud .cell{flex:1 1 auto;min-width:0;text-align:center} /* 내용 폭만큼 + 남는 폭 나눔: 긴 콤보(15 ×2.5)도 안 잘리고 점수가 왼쪽에 붙지 않게 (변경 12/5) */
 .hud small{display:block;font-size:.75em;color:var(--muted);margin-bottom:4px;white-space:nowrap}
 .hud b{display:block;font-family:var(--f-pixel);font-size:1em;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}
 #hearts{color:var(--fast)}

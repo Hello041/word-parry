@@ -5,9 +5,9 @@ import {accuracy,pct} from './stats.js';
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18,ORB_R=2,J_PERF=PERF_R+ORB_R,J_GOOD=GOOD_R+ORB_R; // parry zones = distance (px) from the player's chest. 원은 PERF_R·GOOD_R로 그리고, 판정은 탄 반지름만큼 넓게: 탄 가장자리가 원에 닿으면 들어온 것 (변경 12/4)
 const LATE_PERF=0.1,LATE_GOOD=0.2; // 가슴에 닿은 뒤 늦은 탭 여유(초): 0.1초까지 PERFECT, 0.2초까지 GOOD, 그 뒤 놓침
-const RET_HOLD=0.18,RET_DUR=0.5,WORD_DY=6,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
+const RET_HOLD=0.25,RET_DUR=0.9,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',ghost:'#6fe3ff',blade:'#e8f1ff'};
+const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',blade:'#e8f1ff'};
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
 
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -186,17 +186,23 @@ function drawBg(){const g=bg.getContext('2d'),r=mulberry32(11);g.clearRect(0,0,W
   for(const [bx,by] of BRAZIERS){g.fillStyle='#16121f';g.fillRect(bx-3,by-1,7,3);g.fillStyle='#5a4636';g.fillRect(bx-3,by-2,7,2);g.fillStyle='#3a2c22';g.fillRect(bx-1,by+1,3,3);}
 }
 
-// 몸은 작게(5×8), 칼은 크게: 작은 검객이 큰 칼을 든 대비 (변경 12/4)
+// 빨간 머플러 검객: 몸은 작게(5×8), 칼은 크게, 머플러 끝은 움직임 반대로 날림 (변경 12/5)
 const PLAYER=[
 ".kkk.",
 "kHHHk",
-"kHvHk",
-".kfk.",
-"kCAAk",
-"kCAAk",
+"kHfvk",
+"kRRRk",
+"kDDDk",
+"kDdDk",
 ".b.b.",
 "kk.kk"];
-const PPAL={k:'#16121f',H:'#c9c3d6',v:'#2a2440',f:'#e0b89a',A:'#4fa3a5',C:'#2a4f62',b:'#5a4636'};
+const PPAL={k:'#16121f',H:'#6a5a7a',f:'#e0b89a',v:'#16121f',R:'#e0453c',D:'#565070',d:'#8a2330',b:'#2a2238'};
+// 머플러 끝 두 가닥: 목에서 움직이는 반대쪽으로. 빠를수록 길고(5→16px) 크게 펄럭이고, 멈추면 등 뒤로 늘어진다
+function drawScarf(x,y,face){const vx=S.vx||0,vy=S.vy||0,sp=Math.hypot(vx,vy),w=Math.min(1,sp/40),L=Math.round(5+Math.min(11,sp*0.07));
+  let dx=(-vx/(sp||1))*w-face*0.9*(1-w),dy=(-vy/(sp||1))*w+0.5*(1-w);const n=Math.hypot(dx,dy)||1;dx/=n;dy/=n;const nx=-dy,ny=dx,amp=0.4+Math.min(1.6,sp*0.02);
+  for(const [off,len,ph,col] of [[0.7,L,0,'#e0453c'],[-0.7,L-2,1.7,'#a82c30']])
+    for(let i=1;i<=len;i++){const k=i/len,wob=Math.sin(S.now*16-i*0.8+ph)*k*amp,cx=x-face+dx*i+nx*(wob+off),cy=y-4+dy*i+ny*(wob+off);
+      px(cx,cy,col);if(i<len-1)px(cx+nx*0.6,cy+ny*0.6,col);}}
 const ENEMY=[
 "..kkkkk..",
 ".kSSSSSk.",
@@ -326,14 +332,15 @@ function update(dt){
   if(S.state!=='play'&&S.state!=='ending')return;
   if(S.state==='play')S.now+=dt;
   S.cooldown-=dt;S.hurt+=dt;S.pose.t+=dt;
-  const p=S.p;
+  const p=S.p,ox=p.x,oy=p.y;
   // dash
   if(S.dash){const D=S.dash;D.t+=dt;const k=1-Math.pow(1-Math.min(1,D.t/D.dur),2);
     p.x=lerp(D.fx,D.tx,k);p.y=lerp(D.fy,D.ty,k);S.after.push({x:p.x,y:p.y,face:p.face,t:0});
     if(D.t>=D.dur)finishDash();}
   else if(S.knock){const N=S.knock;N.t+=dt;const f=1-N.t/N.dur;p.x+=N.vx*dt*f;p.y+=N.vy*dt*f;if(N.t>=N.dur){S.knock=null;back();}}
-  else if(S.ret){const R=S.ret;R.t+=dt;if(R.t>0){const u=Math.min(1,R.t/RET_DUR),k=u*u*(3-2*u);p.x=lerp(R.fx,CX,k);p.y=lerp(R.fy,CY,k);if(u>=1)S.ret=null;}} // 돌진·넉백 뒤 0.68초 안에 가운데로 (변경 12/4: 느리게 돌아오면 탄이 움직이는 몸을 따라가다 겹침, 바로 튀어 돌아오면 정적으로 보임)
+  else if(S.ret){const R=S.ret;R.t+=dt;if(R.t>0){const u=Math.min(1,R.t/RET_DUR),k=u*u*(3-2*u);p.x=lerp(R.fx,CX,k);p.y=lerp(R.fy,CY,k);if(u>0.15&&u<0.75)S.after.push({x:p.x,y:p.y,face:p.face,t:0});if(u>=1)S.ret=null;}} // 돌진·넉백 뒤 1.15초 안에 가운데로 (다음 문제 첫 발사는 정답 뒤 약 1.4초) (변경 12/4: 느리게 돌아오면 탄이 움직이는 몸을 따라가다 겹침, 바로 튀어 돌아오면 정적으로 보임)
   p.x=clamp(p.x,AX0+4,AX1-4);p.y=clamp(p.y,AY0+8,AY1);afterTick(dt);
+  if(dt>0){const m=Math.min(1,dt*12);S.vx=(S.vx||0)+((p.x-ox)/dt-(S.vx||0))*m;S.vy=(S.vy||0)+((p.y-oy)/dt-(S.vy||0))*m;} // 머플러용 속도
   if(S.state==='play'&&!S.q&&S.now>=S.nextQAt&&!newQuestion())finish(true); // 모든 문제를 냈으면 결과로 (F-05)
   // attacks
   for(const a of S.attacks){
@@ -416,7 +423,7 @@ function render(){
     if(a.hitT>0){const j=Math.floor(a.hitT*60)%2?2:-2;spr(ENEMY,e.x-4+j,e.y-4,EPAL,{flip:a.ex>S.p.x,flash:Math.floor(a.hitT*40)%2?C.white:KIND_COL[a.kind]});}
     else spr(ENEMY,e.x-4+(tell?(Math.random()<0.5?-1:1):0),e.y-4,EPAL,{flip:a.ex>S.p.x});o.globalAlpha=1;}}));
   const hurt=S.hurt<0.35,blink=hurt&&Math.floor(S.hurt*30)%2===0;
-  const drawPlayer=()=>{spr(PLAYER,S.p.x-2,S.p.y-7,PPAL,{flip:S.p.face<0,flash:blink?C.white:null});drawSword();};
+  const drawPlayer=()=>{drawScarf(S.p.x,S.p.y,S.p.face);spr(PLAYER,S.p.x-2,S.p.y-7,PPAL,{flip:S.p.face<0,flash:blink?C.white:null});drawSword();};
   actors.push({y:S.p.y,draw:drawPlayer});
   actors.sort((a,b)=>a.y-b.y).forEach(a=>a.draw());
 
@@ -444,11 +451,11 @@ function render(){
     ringEl(a.ex,a.ey+1,rx,rx*0.45,c,age<0.35?0.95:0.4);
     if(age<0.25){const pa=1-age/0.25;o.globalAlpha=pa;o.fillStyle=c;o.fillRect(Math.round(a.ex)-1,Math.round(a.ey)-20,3,21);
       o.fillStyle=C.white;o.fillRect(Math.round(a.ex),Math.round(a.ey)-20,1,21);o.globalAlpha=1;glow(a.ex,a.ey-8,14,c,0.6*pa);}}
-  for(let i=0;i<S.after.length;i+=2){const a=S.after[i];o.globalAlpha=0.6*(1-a.t/0.22);spr(PLAYER,a.x-2,a.y-7,PPAL,{flip:a.face<0,flash:C.ghost});}
+  for(let i=0;i<S.after.length;i+=2){const a=S.after[i];o.globalAlpha=0.6*(1-a.t/0.22);spr(PLAYER,a.x-2,a.y-7,PPAL,{flip:a.face<0,flash:'#b0303a'});}
   o.globalAlpha=1;
   // parry zones: outer dotted ring = GOOD, inner solid ring = PERFECT; they light up while a shot is inside
   {const c=chest();let inGood=false,inPerf=false;
-   S.tapHint=false;for(const a of S.attacks)if(a.state==='fly'&&a.fired){const dd=Math.hypot(a.x-c.x,a.y-c.y);if(dd<=J_GOOD)inGood=true;if(dd<=J_PERF){inPerf=true;if(a.tut)S.tapHint=true;}}
+   S.tapHint=false;for(const a of S.attacks)if(a.state==='fly'&&a.fired){const dd=Math.hypot(a.x-c.x,a.y-c.y);if(dd<=J_GOOD)inGood=true;if(dd<=J_PERF&&!(a.late>LATE_PERF)){inPerf=true;if(a.tut)S.tapHint=true;}}
    ringPx(c.x,c.y,GOOD_R,inGood?C.white:C.gold,inGood?0.85:0.3,true);
    ringPx(c.x,c.y,PERF_R,inPerf?C.white:C.gold,inPerf?1:0.55+0.12*Math.sin(t*6),false);
    if(inPerf)glow(c.x,c.y,PERF_R+4,C.gold,0.4);else if(inGood)glow(c.x,c.y,GOOD_R,C.gold,0.12);}
@@ -496,25 +503,25 @@ function render(){
    for(const a of S.attacks){const showing=(a.state==='fly'&&a.fired)||a.state==='reflect',telling=a.state==='fly'&&!a.fired&&a.placed&&S.now>a.spawn-0.35;
     if(!showing&&!telling)continue;const q=showing?orbPos(a):eBody(a),inR=a.state==='fly'&&showing&&Math.hypot(q.x-c.x,q.y-c.y)<=J_GOOD;
     ctx.globalAlpha=telling?0.6:1;ctx.font='700 '+Math.round(4.6*K)+'px "Noto Sans KR", system-ui, sans-serif';
-    const X=(q.x+sx)*K,Y=(q.y+(showing?WORD_DY:-6)+sy)*K;ctx.lineWidth=K*1.2; // 날아가는 단어는 탄 바로 아래: 탄과 단어가 겹치지 않게 (변경 12/4)
+    const X=Math.round((Math.round(q.x)+0.5+sx)*K),Y=Math.round((Math.round(q.y)+0.5+(showing?0:-6)+sy)*K);ctx.lineWidth=K*1.2; // 날아가는 단어는 판정 위치(탄) 정중앙에: 보이는 대로 판정, 픽셀 탄·원과 같은 반 픽셀 중심, 화면 픽셀에 딱 맞춰 흐려지지 않게 (12/4에 탄 아래로 옮겼다가 글자를 보고 누르면 0.15초 어긋나 되돌림)
     ctx.strokeStyle='#0b0814';ctx.strokeText(a.word,X,Y);
     ctx.fillStyle=a.state==='reflect'||inR?C.gold:'#ffffff';ctx.fillText(a.word,X,Y);}
    ctx.globalAlpha=1;
    if(S.q&&S.state==='play'){ctx.font=Math.round(6.4*K)+'px "Do Hyeon", "Noto Sans KR", sans-serif';
-    const tw=ctx.measureText(S.q.m).width,pw=tw+K*7,ph=K*9.5;let X=clamp((S.p.x+sx)*K,pw/2+K,W*K-pw/2-K),Y=(S.p.y-24+sy)*K;
-    if(S.p.y-24<AY0-4)Y=(S.p.y+11+sy)*K;
+    const tw=ctx.measureText(S.q.m).width,pw=tw+K*7,ph=K*9.5;let X=Math.round(clamp((S.p.x+sx)*K,pw/2+K,W*K-pw/2-K)),Y=Math.round((S.p.y-24+sy)*K); // 화면 픽셀에 맞춰 글자가 흐려지지 않게
+    if(S.p.y-24<AY0-4)Y=Math.round((S.p.y+11+sy)*K);
     ctx.fillStyle='rgba(11,8,20,0.9)';ctx.strokeStyle=C.gold;ctx.lineWidth=Math.max(1,K*0.5);
     ctx.beginPath();if(ctx.roundRect)ctx.roundRect(X-pw/2,Y-ph/2,pw,ph,K*2);else ctx.rect(X-pw/2,Y-ph/2,pw,ph);ctx.fill();ctx.stroke();
     ctx.fillStyle=C.white;ctx.fillText(S.q.m,X,Y+K*0.4);}
    // F-03 단어=뜻 짝: 주인공 아래(말풍선은 위)라 겹치지 않음. 틀리면 빨간 테두리로 더 길게
    if(S.pair&&S.state==='play'){const P=S.pair,txt=P.w+' = '+P.m;ctx.globalAlpha=Math.min(1,(P.dur-P.t)/0.15);
     ctx.font='700 '+Math.round(5*K)+'px "Noto Sans KR", sans-serif';
-    const pw=ctx.measureText(txt).width+K*6,ph=K*8,X=clamp((P.x+sx)*K,pw/2+K,W*K-pw/2-K),Y=Math.min((P.y+27+sy)*K,(H-6)*K);
+    const pw=ctx.measureText(txt).width+K*6,ph=K*8,X=Math.round(clamp((P.x+sx)*K,pw/2+K,W*K-pw/2-K)),Y=Math.round(Math.min((P.y+27+sy)*K,(H-6)*K));
     ctx.fillStyle='rgba(11,8,20,0.92)';ctx.strokeStyle=P.bad?C.red:C.gold;ctx.lineWidth=Math.max(1,K*(P.bad?0.8:0.5));
     ctx.beginPath();if(ctx.roundRect)ctx.roundRect(X-pw/2,Y-ph/2,pw,ph,K*1.5);else ctx.rect(X-pw/2,Y-ph/2,pw,ph);ctx.fill();ctx.stroke();
     ctx.fillStyle=P.bad?'#ffb3b3':C.gold;ctx.fillText(txt,X,Y+K*0.3);ctx.globalAlpha=1;}}
   for(const tx of S.texts){ctx.globalAlpha=1-tx.t/0.6;ctx.font=(tx.s==='PERFECT'?6:5)*K+'px "Press Start 2P", monospace';
-    const y=(tx.y-tx.t*16)*K;ctx.fillStyle='#0b0814';ctx.fillText(tx.s,tx.x*K+K*0.6,y+K*0.6);ctx.fillStyle=tx.c;ctx.fillText(tx.s,tx.x*K,y);}
+    const y=Math.round((tx.y-tx.t*16)*K),x=Math.round(tx.x*K);ctx.fillStyle='#0b0814';ctx.fillText(tx.s,x+K*0.6,y+K*0.6);ctx.fillStyle=tx.c;ctx.fillText(tx.s,x,y);}
   ctx.globalAlpha=1;
   if(S.tapHint&&S.state==='play'){const c=chest();ctx.font=6*K+'px "Press Start 2P", monospace';ctx.fillStyle='#0b0814';ctx.fillText('TAP!',c.x*K+K*0.6,(c.y+PERF_R+9)*K+K*0.6);ctx.fillStyle=C.white;ctx.fillText('TAP!',c.x*K,(c.y+PERF_R+9)*K);}
   if(S.state==='play'&&S.now<1.2){ctx.font=8*K+'px "Press Start 2P", monospace';ctx.fillStyle=C.gold;ctx.globalAlpha=1-S.now/1.2;ctx.fillText(S.now<0.6?'READY':'GO!',W*K/2,(AY0+18)*K);ctx.globalAlpha=1;}
