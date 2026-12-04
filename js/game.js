@@ -5,7 +5,7 @@ import {accuracy,pct} from './stats.js';
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18,ORB_R=2,J_PERF=PERF_R+ORB_R,J_GOOD=GOOD_R+ORB_R; // parry zones = distance (px) from the player's chest. 원은 PERF_R·GOOD_R로 그리고, 판정은 탄 반지름만큼 넓게: 탄 가장자리가 원에 닿으면 들어온 것 (변경 12/4)
 const LATE_PERF=0.1,LATE_GOOD=0.2; // 가슴에 닿은 뒤 늦은 탭 여유(초): 0.1초까지 PERFECT, 0.2초까지 GOOD, 그 뒤 놓침
-const WORD_DY=6,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
+const RETURN_K=12,WORD_DY=6,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',ghost:'#6fe3ff',blade:'#e8f1ff'};
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
@@ -241,11 +241,11 @@ function sparks(x,y,n,cols,spd,dir){for(let i=0;i<n;i++){const a=(dir==null?Math
 function souls(x,y,n){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2;S.souls.push({x,y,vx:Math.cos(a)*30,vy:Math.sin(a)*30-20,t:0})}}
 function popText(s,x,y,c){S.texts.push({s,x,y,t:0,c})}
 const chest=()=>({x:S.p.x,y:S.p.y-5});
-function placeEnemy(a){const p=S.p;let ang=a.ang;
+function placeEnemy(a){const p={x:CX,y:CY};let ang=a.ang; // 주인공이 돌아올 가운데 기준으로 배치
   for(let i=0;i<8;i++){a.ex=clamp(p.x+Math.cos(ang)*a.R,AX0+6,AX1-6);a.ey=clamp(p.y+Math.sin(ang)*a.R*YF,AY0+10,AY1-2);
     if(Math.hypot(a.ex-p.x,a.ey-p.y)>=a.R*0.8)break;ang+=Math.PI/4;}
   a.placed=true;
-  if(a.arrive){const c=chest(),e=eBody(a);a.spawn=Math.max(S.now+0.4,a.arrive-Math.hypot(e.x-c.x,e.y-c.y)/a.speed);}} // 실제 거리로 도착 시각 맞춤
+  if(a.arrive){const c={x:CX,y:CY-5},e=eBody(a);a.spawn=Math.max(S.now+0.4,a.arrive-Math.hypot(e.x-c.x,e.y-c.y)/a.speed);}} // 실제 거리로 도착 시각 맞춤
 function eBody(a){return{x:a.ex,y:a.ey-6+Math.sin(S.now*3+a.ang)*1.2}}
 
 function orbPos(a){
@@ -332,7 +332,7 @@ function update(dt){
     p.x=lerp(D.fx,D.tx,k);p.y=lerp(D.fy,D.ty,k);S.after.push({x:p.x,y:p.y,face:p.face,t:0});
     if(D.t>=D.dur)finishDash();}
   else if(S.knock){const N=S.knock;N.t+=dt;const f=1-N.t/N.dur;p.x+=N.vx*dt*f;p.y+=N.vy*dt*f;if(N.t>=N.dur)S.knock=null;}
-  else{p.x+=(CX-p.x)*Math.min(1,dt*0.5);p.y+=(CY-p.y)*Math.min(1,dt*0.5);}
+  else{const k=Math.min(1,dt*RETURN_K);p.x+=(CX-p.x)*k;p.y+=(CY-p.y)*k;} // 돌진·넉백 뒤 다음 탄이 쏘기 전에 가운데로 돌아온다 (변경 12/4: 느리게 돌아오면 탄이 움직이는 몸을 따라가다 겹침)
   p.x=clamp(p.x,AX0+4,AX1-4);p.y=clamp(p.y,AY0+8,AY1);afterTick(dt);
   if(S.state==='play'&&!S.q&&S.now>=S.nextQAt&&!newQuestion())finish(true); // 모든 문제를 냈으면 결과로 (F-05)
   // attacks
@@ -348,7 +348,7 @@ function update(dt){
         if(a.paused>=0&&a.paused<0.4){a.paused+=dt;const w=Math.cos(S.now*40)*0.5;a.x+=-a.dy*w;a.y+=a.dx*w;}
         else{const step=Math.min(a.speed*dt,dd);a.x+=dx/dd*step;a.y+=dy/dd*step;a.moved+=step;}
         flyUpdate(a,Math.hypot(c.x-a.x,c.y-a.y));
-        if(S.state==='play'&&Math.hypot(c.x-a.x,c.y-a.y)<=HIT_R&&(a.late=(a.late||0)+dt)>LATE_GOOD)getHit(a);
+        if(S.state==='play'&&Math.hypot(c.x-a.x,c.y-a.y)<=HIT_R&&(!a.correct||(a.late=(a.late||0)+dt)>LATE_GOOD))getHit(a); // 늦은 탭 여유는 정답 탄만, 함정은 닿으면 바로 사라짐
       }
     }else if(a.state==='reflect'){a.rt+=dt;if(a.rt>=0.18){a.state='done';a.alive=false;const e=eBody(a);
       puff(e.x,e.y+2,4);souls(e.x,e.y,2);sfx.pop();shake(0.08,1);}}
