@@ -5,7 +5,7 @@ import {accuracy,pct} from './stats.js';
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18,ORB_R=2,J_PERF=PERF_R+ORB_R,J_GOOD=GOOD_R+ORB_R; // parry zones = distance (px) from the player's chest. 원은 PERF_R·GOOD_R로 그리고, 판정은 탄 반지름만큼 넓게: 탄 가장자리가 원에 닿으면 들어온 것 (변경 12/4)
 const LATE_PERF=0.1,LATE_GOOD=0.2; // 가슴에 닿은 뒤 늦은 탭 여유(초): 0.1초까지 PERFECT, 0.2초까지 GOOD, 그 뒤 놓침
-const LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
+const WALK=26,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',blade:'#e8f1ff'};
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
@@ -196,10 +196,11 @@ const PLAYER=[
 "kDdDk",
 ".b.b.",
 "kk.kk"];
+const PLAYER_STEP=[...PLAYER.slice(0,6),".bb..",".kkk."]; // 걷기 두 번째 발 모양
 const PPAL={k:'#16121f',H:'#6a5a7a',f:'#e0b89a',v:'#16121f',R:'#e0453c',D:'#565070',d:'#8a2330',b:'#2a2238'};
 // 머플러 끝 두 가닥: 목에서 움직이는 반대쪽으로. 빠를수록 길고(5→16px) 크게 펄럭이고, 멈추면 등 뒤로 늘어진다
 function drawScarf(x,y,face){const vx=S.vx||0,vy=S.vy||0,sp=Math.hypot(vx,vy),w=Math.min(1,sp/40),L=Math.round(5+Math.min(11,sp*0.07));
-  let dx=(-vx/(sp||1))*w-face*0.9*(1-w),dy=(-vy/(sp||1))*w+0.5*(1-w);const n=Math.hypot(dx,dy)||1;dx/=n;dy/=n;const nx=-dy,ny=dx,amp=0.4+Math.min(1.6,sp*0.02);
+  let dx=(-vx/(sp||1))*w-face*0.9*(1-w),dy=(-vy/(sp||1))*w+0.5*(1-w);const n=Math.hypot(dx,dy)||1;dx/=n;dy/=n;const nx=-dy,ny=dx,amp=0.9+Math.min(1.1,sp*0.02); // 서 있어도 바람에 펄럭임
   for(const [off,len,ph,col] of [[0.7,L,0,'#e0453c'],[-0.7,L-2,1.7,'#a82c30']])
     for(let i=1;i<=len;i++){const k=i/len,wob=Math.sin(S.now*16-i*0.8+ph)*k*amp,cx=x-face+dx*i+nx*(wob+off),cy=y-4+dy*i+ny*(wob+off);
       px(cx,cy,col);if(i<len-1)px(cx+nx*0.6,cy+ny*0.6,col);}}
@@ -331,12 +332,16 @@ function update(dt){
   if(S.state!=='play'&&S.state!=='ending')return;
   if(S.state==='play')S.now+=dt;
   S.cooldown-=dt;S.hurt+=dt;S.pose.t+=dt;
-  const p=S.p,ox=p.x,oy=p.y;
+  const p=S.p,ox=p.x,oy=p.y;let walked=false;
   // dash
   if(S.dash){const D=S.dash;D.t+=dt;const k=1-Math.pow(1-Math.min(1,D.t/D.dur),2);
     p.x=lerp(D.fx,D.tx,k);p.y=lerp(D.fy,D.ty,k);S.after.push({x:p.x,y:p.y,face:p.face,t:0});
     if(D.t>=D.dur)finishDash();}
   else if(S.knock){const N=S.knock;N.t+=dt;const f=1-N.t/N.dur;p.x+=N.vx*dt*f;p.y+=N.vy*dt*f;if(N.t>=N.dur)S.knock=null;}
+  // 문제 사이(다음 적이 나오기 전)에만 가운데 쪽으로 천천히 걸어간다: 한 번에 조금씩 자리잡고, 탄이 날아오는 동안엔 서 있어 도착 간격이 그대로 (변경 12/5)
+  else if(S.state==='play'&&S.pose.t>0.25&&!S.attacks.some(a=>a.state==='fly'&&a.placed)){const dx=CX-p.x,dy=CY-p.y,d=Math.hypot(dx,dy);
+    if(d>1.5){const st=Math.min(d,WALK*dt);p.x+=dx/d*st;p.y+=dy/d*st;if(Math.abs(dx)>1)p.face=dx>0?1:-1;S.walkT=(S.walkT||0)+dt;walked=true;}}
+  if(!walked)S.walkT=0;
   p.x=clamp(p.x,AX0+4,AX1-4);p.y=clamp(p.y,AY0+8,AY1);afterTick(dt);
   if(dt>0){const m=Math.min(1,dt*12);S.vx=(S.vx||0)+((p.x-ox)/dt-(S.vx||0))*m;S.vy=(S.vy||0)+((p.y-oy)/dt-(S.vy||0))*m;} // 머플러용 속도
   if(S.state==='play'&&!S.q&&S.now>=S.nextQAt&&!newQuestion())finish(true); // 모든 문제를 냈으면 결과로 (F-05)
@@ -396,7 +401,7 @@ function arc(x,y,dir,r0,r1,spread,col,alpha){o.globalAlpha=alpha;for(let k=-spre
 
 // sword pose: guard -> instant extreme wind-up -> strike held through the freeze -> long follow-through -> guard
 // 큰 칼: 손잡이 + 금색 코등이 + 2px 칼날(밝은 날·어두운 등). 대기 땐 어깨 뒤로 비스듬히 세움
-function drawSword(){const P=S.pose,f=S.p.face,hx=S.p.x+f*2,hy=S.p.y-4;let ang=-Math.PI/2-f*0.45,len=10;
+function drawSword(bob=0){const P=S.pose,f=S.p.face,hx=S.p.x+f*2,hy=S.p.y-4+bob;let ang=-Math.PI/2-f*(0.45+Math.sin(S.now*2.1)*0.08),len=10; // 대기 중 칼끝이 천천히 흔들림
   const side=Math.cos(P.dir)>=0?1:-1;
   if(P.n==='ready'){ang=P.dir+Math.PI*0.85*side;len=11;}
   else if(P.n==='strike'&&P.t<0.07){ang=P.dir;len=14;}
@@ -426,7 +431,8 @@ function render(){
     if(a.hitT>0){const j=Math.floor(a.hitT*60)%2?2:-2;spr(ENEMY,e.x-4+j,e.y-4,EPAL,{flip:a.ex>S.p.x,flash:Math.floor(a.hitT*40)%2?C.white:KIND_COL[a.kind]});}
     else spr(ENEMY,e.x-4+(tell?(Math.random()<0.5?-1:1):0),e.y-4,EPAL,{flip:a.ex>S.p.x});o.globalAlpha=1;}}));
   const hurt=S.hurt<0.35,blink=hurt&&Math.floor(S.hurt*30)%2===0;
-  const drawPlayer=()=>{drawScarf(S.p.x,S.p.y,S.p.face);spr(PLAYER,S.p.x-2,S.p.y-7,PPAL,{flip:S.p.face<0,flash:blink?C.white:null});drawSword();};
+  const bob=S.walkT>0?Math.floor(S.walkT*8)%2:!S.dash&&!S.knock&&Math.sin(S.now*3.2)>0.2?1:0; // 서 있을 때 숨쉬듯 1px 오르내림 (그림만, 판정 위치는 그대로)
+  const drawPlayer=()=>{drawScarf(S.p.x,S.p.y+bob,S.p.face);spr(S.walkT>0&&Math.floor(S.walkT*8)%2?PLAYER_STEP:PLAYER,S.p.x-2,S.p.y-7+bob,PPAL,{flip:S.p.face<0,flash:blink?C.white:null});drawSword(bob);};
   actors.push({y:S.p.y,draw:drawPlayer});
   actors.sort((a,b)=>a.y-b.y).forEach(a=>a.draw());
 
