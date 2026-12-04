@@ -3,9 +3,9 @@ import {parseDeck,bump,pickWeighted,DECK_MIN,DECK_MAX} from './endless.js';
 import {accuracy,pct} from './stats.js';
 (function(){
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
-const HIT_R=3,PERF_R=9,GOOD_R=18; // parry zones = distance (px) from the player's chest
+const HIT_R=3,PERF_R=9,GOOD_R=18,ORB_R=2,J_PERF=PERF_R+ORB_R,J_GOOD=GOOD_R+ORB_R; // parry zones = distance (px) from the player's chest. 원은 PERF_R·GOOD_R로 그리고, 판정은 탄 반지름만큼 넓게: 탄 가장자리가 원에 닿으면 들어온 것 (변경 12/4)
 const LATE_PERF=0.1,LATE_GOOD=0.2; // 가슴에 닿은 뒤 늦은 탭 여유(초): 0.1초까지 PERFECT, 0.2초까지 GOOD, 그 뒤 놓침
-const LAPS=4,SHOT_SPEED=40,LIVES=3; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
+const WORD_DY=6,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',ghost:'#6fe3ff',blade:'#e8f1ff'};
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
@@ -36,11 +36,11 @@ function tutCues(){
   const c=chest(),qid=S.qn-1,st=tutStage(qid),seen=S.cueSeen;
   for(const a of S.attacks){
     if(a.state!=='fly'||!a.fired||a.qid!==qid)continue;
-    const d=Math.hypot(a.x-c.x,a.y-c.y),inPerf=d<=PERF_R-2;
+    const d=Math.hypot(a.x-c.x,a.y-c.y),inPerf=d<=J_PERF-2;
     if(st===1&&a.correct&&qid<2&&inPerf&&!seen.has('p'+qid))return cue('p'+qid,'지금 탭! 안쪽 원에 들어왔어요','tap');
-    if(st===2&&!a.correct&&d<=GOOD_R&&!seen.has('decoy'))return cue('decoy','"'+a.word+'"는 뜻이 달라요. 탭하지 말고 흘려보내요',1.6);
+    if(st===2&&!a.correct&&d<=J_GOOD&&!seen.has('decoy'))return cue('decoy','"'+a.word+'"는 뜻이 달라요. 탭하지 말고 흘려보내요',1.6);
     if(st===3&&a.correct&&!seen.has('pp')){
-      if(d<=GOOD_R&&!seen.has('g'))return cue('g','바깥 원: 여기서 베면 GOOD (되받아치기)',1.3);
+      if(d<=J_GOOD&&!seen.has('g'))return cue('g','바깥 원: 여기서 베면 GOOD (되받아치기)',1.3);
       if(inPerf&&seen.has('g'))return cue('pp','안쪽 원: 지금 탭하면 PERFECT (돌진해서 베기)','tap');
     }
   }
@@ -49,26 +49,29 @@ function tutCues(){
 // ---- F-05 출제 순서: 한 바퀴에 10개를 무작위로, 4바퀴. 틀린 단어는 같은 바퀴 끝에 한 번 더 ----
 function nextWord(){
   if(S.mode==='endless')return pickWeighted(S.words,WEIGHTS,S.prevWord); // F-06 가중치로 뽑기, 끝없음
-  while(!S.order.length){if(S.lap>=(S.mode==='tutorial'?1:LAPS))return null;S.lap++;S.order=shuffle(S.words.slice());S.again=new Set();}
-  return S.order.shift();
+  while(!S.order.length){if(S.lap>=(S.mode==='tutorial'?1:LAPS))return null;S.lap++;S.lapN=0;S.order=shuffle(S.words.slice());S.again=new Set();}
+  S.lapN++;return S.order.shift();
 }
-function requeue(){ // 이번 문제를 틀렸을 때, 같은 바퀴에서 한 번만 다시 낸다
+function requeue(){ // 이번 문제를 틀렸을 때, 같은 바퀴 안에서 2~3문제 뒤에 한 번만 다시 낸다 (변경 12/4: 바퀴 끝에 몰리지 않게)
   const q=S.q;if(!q||q.bad)return;q.bad=true;if(S.mode!=='daily')return; // 무한 모드는 재출제 대신 가중치
-  if(!S.again.has(q.w)){S.again.add(q.w);S.order.push(q.item);S.qTotal++;}
+  if(!S.again.has(q.w)){S.again.add(q.w);S.order.splice(Math.min(S.order.length,2+Math.floor(Math.random()*2)),0,q.item);S.qTotal++;}
 }
 function newQuestion(){
   const it=nextWord();if(!it)return false;
   const stage=S.mode==='tutorial'?tutStage(S.qn):0;
-  // F-02 진행도 절반 이후 함정 3개. 튜토리얼은 1단계 0개, 2단계 1개, 3단계 2개. F-06 무한 모드는 연속 정답 10개부터 3개
-  const endless=S.mode==='endless',nDec=stage?[0,0,1,2][stage]:endless?(S.combo>=10?3:2):S.lap>LAPS/2?3:2;
+  // F-02 함정은 3바퀴 뒤 절반부터 3개. 튜토리얼은 1단계 0개, 2단계 1개, 3단계 2개. F-06 무한 모드는 연속 정답 10개부터 3개
+  const endless=S.mode==='endless',nDec=stage?[0,0,1,2][stage]:endless?(S.combo>=10?3:2):S.lap>LAPS/2+1||(S.lap>LAPS/2&&S.lapN>S.words.length/2)?3:2; // 데일리 함정 2개 → 3바퀴 뒤 절반 3개 → 4바퀴 전부 3개 (변경 12/4)
   // F-06 연속 정답 5개마다 탄 속도 +5% (최대 +40%)
   const speed=SHOT_SPEED*(stage===1?0.6:endless?1+Math.min(0.4,Math.floor(S.combo/5)*0.05):1);S.prevWord=it.word;
   if(stage){const g=el('guide');g.textContent=TUT_GUIDE[stage];g.hidden=false;}
   const dec=shuffle(S.words.filter(x=>x!==it)).slice(0,nDec);
   const all=shuffle([{w:it.word,m:it.meaning,correct:true},...dec.map(x=>({w:x.word,m:x.meaning,correct:false}))]);
   const qn=S.qn++;let base=Math.random()*Math.PI*2;
-  all.forEach((o,k)=>{base+=1.5+Math.random()*1.4;S.attacks.push({kind:'normal',word:o.w,mean:o.m,correct:o.correct,qid:qn,tut:qn<2&&o.correct,
-    spawn:S.now+0.8+k*0.6,speed,ang:base,R:40+Math.random()*8,state:'fly',fired:false,placed:false,alive:true,fade:-1,paused:-1});});
+  // 몹 거리 52~60px (변경 12/4: 40~48px는 단어를 읽기 전에 탄이 옴). 간격 0.6초는 발사가 아니라 도착 기준:
+  // 몹마다 거리가 달라도 탄이 0.6초 간격으로 몸에 닿게 발사 시각을 거꾸로 계산한다 (실제 거리는 placeEnemy에서 다시 맞춤)
+  const Rs=all.map(()=>R_MIN+Math.random()*R_VAR),t0=S.now+0.8+Math.max(...Rs)/speed;
+  all.forEach((o,k)=>{base+=1.5+Math.random()*1.4;const arrive=t0+k*SHOT_GAP;S.attacks.push({kind:'normal',word:o.w,mean:o.m,correct:o.correct,qid:qn,tut:qn<2&&o.correct,
+    arrive,spawn:arrive-Rs[k]/speed,speed,ang:base,R:Rs[k],state:'fly',fired:false,placed:false,alive:true,fade:-1,paused:-1});});
   S.q={w:it.word,m:it.meaning,qid:qn,item:it,bad:false};
   return true;
 }
@@ -205,7 +208,7 @@ const ENEMY=[
 ".kSSSSSk.",
 ".kSkSkSk.",
 "..k.k.k.."];
-const EPAL={k:'#100c18',S:'#4a3a66'};
+const EPAL={k:'#d8c8ff',S:'#6b4f99'}; // 밝은 외곽선 + 한 단계 밝은 몸통: 어두운 바닥에서 어디서 쏘는지 보이게 (변경 12/4)
 function spr(rows,x,y,pal,opt){opt=opt||{};x=Math.round(x);y=Math.round(y);const w=rows[0].length;
   for(let j=0;j<rows.length;j++){const row=rows[j];for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;
     if(opt.only&&c!==opt.only)continue;if(!opt.only&&c==='e'){o.fillStyle='#100c18';}
@@ -241,7 +244,8 @@ const chest=()=>({x:S.p.x,y:S.p.y-5});
 function placeEnemy(a){const p=S.p;let ang=a.ang;
   for(let i=0;i<8;i++){a.ex=clamp(p.x+Math.cos(ang)*a.R,AX0+6,AX1-6);a.ey=clamp(p.y+Math.sin(ang)*a.R*YF,AY0+10,AY1-2);
     if(Math.hypot(a.ex-p.x,a.ey-p.y)>=a.R*0.8)break;ang+=Math.PI/4;}
-  a.placed=true;}
+  a.placed=true;
+  if(a.arrive){const c=chest(),e=eBody(a);a.spawn=Math.max(S.now+0.4,a.arrive-Math.hypot(e.x-c.x,e.y-c.y)/a.speed);}} // 실제 거리로 도착 시각 맞춤
 function eBody(a){return{x:a.ex,y:a.ey-6+Math.sin(S.now*3+a.ang)*1.2}}
 
 function orbPos(a){
@@ -259,9 +263,9 @@ function press(){
   let best=null,bd=1e9;
   const c=chest();
   for(const a of S.attacks)if(a.state==='fly'&&a.fired){const dd=Math.hypot(a.x-c.x,a.y-c.y);if(dd<bd){bd=dd;best=a}}
-  if(best&&bd<=GOOD_R&&!best.correct)wrongCut(best);
-  else if(best&&bd<=PERF_R&&!(best.late>LATE_PERF)){logEv('perfect');showPair(false);counter(best);S.correctN++;solved(best);}
-  else if(best&&bd<=GOOD_R){logEv('good');showPair(false);deflect(best);S.correctN++;solved(best);}
+  if(best&&bd<=J_GOOD&&!best.correct)wrongCut(best);
+  else if(best&&bd<=J_PERF&&!(best.late>LATE_PERF)){logEv('perfect');showPair(false);counter(best);S.correctN++;solved(best);}
+  else if(best&&bd<=J_GOOD){logEv('good');showPair(false);deflect(best);S.correctN++;solved(best);}
   else{logEv('whiff');S.cooldown=0.3;sfx.whiff();S.pose={n:'follow',t:0,dir:S.p.face>0?0:Math.PI};S.swings.push({x:S.p.x,y:S.p.y-5,dir:S.p.face>0?0:Math.PI,t:0,c:'#9d94b8'});popText('WHIFF',S.p.x,S.p.y+16,'#9d94b8');}
 }
 function finishDash(){const D=S.dash;if(!D)return;S.p.x=D.tx;S.p.y=D.ty;S.dash=null;contact(D.a);}
@@ -440,7 +444,7 @@ function render(){
   o.globalAlpha=1;
   // parry zones: outer dotted ring = GOOD, inner solid ring = PERFECT; they light up while a shot is inside
   {const c=chest();let inGood=false,inPerf=false;
-   S.tapHint=false;for(const a of S.attacks)if(a.state==='fly'&&a.fired){const dd=Math.hypot(a.x-c.x,a.y-c.y);if(dd<=GOOD_R)inGood=true;if(dd<=PERF_R){inPerf=true;if(a.tut)S.tapHint=true;}}
+   S.tapHint=false;for(const a of S.attacks)if(a.state==='fly'&&a.fired){const dd=Math.hypot(a.x-c.x,a.y-c.y);if(dd<=J_GOOD)inGood=true;if(dd<=J_PERF){inPerf=true;if(a.tut)S.tapHint=true;}}
    ringPx(c.x,c.y,GOOD_R,inGood?C.white:C.gold,inGood?0.85:0.3,true);
    ringPx(c.x,c.y,PERF_R,inPerf?C.white:C.gold,inPerf?1:0.55+0.12*Math.sin(t*6),false);
    if(inPerf)glow(c.x,c.y,PERF_R+4,C.gold,0.4);else if(inGood)glow(c.x,c.y,GOOD_R,C.gold,0.12);}
@@ -486,9 +490,9 @@ function render(){
   // English words ride on the shots; crisp text over the pixel layer
   {const c=chest();ctx.lineJoin='round';
    for(const a of S.attacks){const showing=(a.state==='fly'&&a.fired)||a.state==='reflect',telling=a.state==='fly'&&!a.fired&&a.placed&&S.now>a.spawn-0.35;
-    if(!showing&&!telling)continue;const q=showing?orbPos(a):eBody(a),inR=a.state==='fly'&&showing&&Math.hypot(q.x-c.x,q.y-c.y)<=GOOD_R;
+    if(!showing&&!telling)continue;const q=showing?orbPos(a):eBody(a),inR=a.state==='fly'&&showing&&Math.hypot(q.x-c.x,q.y-c.y)<=J_GOOD;
     ctx.globalAlpha=telling?0.6:1;ctx.font='700 '+Math.round(4.6*K)+'px "Noto Sans KR", system-ui, sans-serif';
-    const X=(q.x+sx)*K,Y=(q.y+(showing?0:-6)+sy)*K;ctx.lineWidth=K*1.2; // 날아가는 단어는 판정 위치(탄) 정중앙에: 보이는 대로 판정
+    const X=(q.x+sx)*K,Y=(q.y+(showing?WORD_DY:-6)+sy)*K;ctx.lineWidth=K*1.2; // 날아가는 단어는 탄 바로 아래: 탄과 단어가 겹치지 않게 (변경 12/4)
     ctx.strokeStyle='#0b0814';ctx.strokeText(a.word,X,Y);
     ctx.fillStyle=a.state==='reflect'||inR?C.gold:'#ffffff';ctx.fillText(a.word,X,Y);}
    ctx.globalAlpha=1;
