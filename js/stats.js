@@ -22,3 +22,13 @@ export function accuracy(events) {
 }
 
 export const pct = ({ n, ok }) => (n ? Math.round((100 * ok) / n) : 0);
+
+// F-24 결과 등급: 문제 단위 정답률(a)과 맞힌 문제 중 PERFECT 비율(p)로 정한다.
+// S: a 95% 이상이고 p 80% 이상, A: a 85% 이상, B: a 70% 이상, C: 그 밖. 문제가 없으면 null
+export function grade(events) {
+  const { n, ok } = accuracy(events);
+  if (!n) return null;
+  const pf = events.filter(e => e.result === 'perfect').length, hit = pf + events.filter(e => e.result === 'good').length;
+  const a = ok / n, p = hit ? pf / hit : 0;
+  return a >= 0.95 && p >= 0.8 ? 'S' : a >= 0.85 ? 'A' : a >= 0.7 ? 'B' : 'C';
+}

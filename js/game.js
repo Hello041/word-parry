@@ -1,6 +1,6 @@
 import {scoreRun,mult as multOf} from './score.js';
 import {parseDeck,bump,pickWeighted,DECK_MIN,DECK_MAX} from './endless.js';
-import {accuracy,pct} from './stats.js';
+import {accuracy,pct,grade} from './stats.js';
 (function(){
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18,ORB_R=2,J_PERF=PERF_R+ORB_R,J_GOOD=GOOD_R+ORB_R; // parry zones = distance (px) from the player's chest. 원은 PERF_R·GOOD_R로 그리고, 판정은 탄 반지름만큼 넓게: 탄 가장자리가 원에 닿으면 들어온 것 (변경 12/4)
@@ -8,6 +8,10 @@ const LATE_PERF=0.18,LATE_GOOD=0.3; // 가슴에 닿은 뒤 늦은 탭 여유(�
 const WALK=10,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',blade:'#e8f1ff'};
+// F-23 콤보 단계: 콤보 10·20·30(배수 ×2·×3·×4)마다 머플러·칼 궤적·잔상 색이 빨강 → 주황 → 금 → 흰금, 높은 단계는 바닥 룬 원이 빛남. 점수 규칙은 그대로
+const GRADE_COL={S:'#ffe28a',A:'#ff8a3d',B:'#9ec5ff',C:'#9d94b8'};
+const TIER_COL=['#e0453c','#ff8a3d','#ffd35a','#fff2b0'],TIER_DARK=['#a82c30','#c25a1e','#c9962a','#e0c070'];
+const tierOf=c=>c>=30?3:c>=20?2:c>=10?1:0;
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
 
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -78,10 +82,14 @@ function newQuestion(){
 // 판 기록 한 줄을 남기고 점수·콤보를 공용 함수로 다시 계산 (F-04, F-13)
 function logEv(result,extra){
   S.events.push({word:S.q?S.q.w:null,result,t:Math.round(S.now*1000),lap:S.lap,...extra});
-  const r=scoreRun(S.events);S.score=r.score;S.combo=r.combo;S.maxCombo=r.maxCombo;
+  const r=scoreRun(S.events),t0=tierOf(S.combo);S.score=r.score;S.combo=r.combo;S.maxCombo=r.maxCombo;
+  if(S.mode!=='tutorial'&&tierOf(S.combo)>t0)tierUp(tierOf(S.combo));
   // F-06 가중치(틀리면 +2, 맞히면 −1)와 체력(오답 베기·놓침마다 −1, 0이면 종료)
   if(S.mode==='endless'&&S.q&&result!=='whiff'){const ok=result==='perfect'||result==='good';bump(WEIGHTS,S.q.w,ok);if(!ok&&--S.lives<=0)finish(false);}
 }
+function tierUp(t){const c=TIER_COL[t];S.texts.push({s:'×'+(t+1)+'!',x:S.p.x,y:S.p.y-20,t:0,c,big:true});S.tierFlash=0.5;
+  S.rings.push({x:S.p.x,y:S.p.y-5,t:0,c});sparks(S.p.x,S.p.y-5,10,[c,C.white],70);
+  tone(660,0.08,'square',0.06);setTimeout(()=>tone(880,0.08,'square',0.06),70);setTimeout(()=>tone(1320,0.14,'square',0.07),140);}
 function showPair(bad){if(S.q)S.pair={w:S.q.w,m:S.q.m,bad,t:0,dur:bad?1.2:0.5,x:S.p.x,y:S.p.y};} // F-03. 위치는 탭한 순간 고정(돌진해도 PERFECT 글자와 안 겹침)
 function solved(a){ // the right word was cut or missed: clear its decoys, queue the next meaning
   for(const b of S.attacks)if(b.qid===a.qid&&b!==a&&b.state==='fly'){flyStop(b);b.state='done';b.fade=0;if(b.fired){const q=orbPos(b);puff(q.x,q.y,3);}}
@@ -201,7 +209,7 @@ const PPAL={k:'#16121f',H:'#6a5a7a',f:'#e0b89a',v:'#16121f',R:'#e0453c',D:'#5650
 // 머플러 끝 두 가닥: 목에서 움직이는 반대쪽으로. 빠를수록 길고(5→16px) 크게 펄럭이고, 멈추면 등 뒤로 늘어진다
 function drawScarf(x,y,face){const vx=S.vx||0,vy=S.vy||0,sp=Math.hypot(vx,vy),w=Math.min(1,sp/40),L=Math.round(5+Math.min(11,sp*0.07));
   let dx=(-vx/(sp||1))*w-face*0.9*(1-w),dy=(-vy/(sp||1))*w+0.5*(1-w);const n=Math.hypot(dx,dy)||1;dx/=n;dy/=n;const nx=-dy,ny=dx,amp=0.9+Math.min(1.1,sp*0.02); // 서 있어도 바람에 펄럭임
-  for(const [off,len,ph,col] of [[0.7,L,0,'#e0453c'],[-0.7,L-2,1.7,'#a82c30']])
+  const tr=tierOf(S.combo);for(const [off,len,ph,col] of [[0.7,L,0,TIER_COL[tr]],[-0.7,L-2,1.7,TIER_DARK[tr]]])
     for(let i=1;i<=len;i++){const k=i/len,wob=Math.sin(S.now*16-i*0.8+ph)*k*amp,cx=x-face+dx*i+nx*(wob+off),cy=y-4+dy*i+ny*(wob+off);
       px(cx,cy,col);if(i<len-1)px(cx+nx*0.6,cy+ny*0.6,col);}}
 const ENEMY=[
@@ -388,6 +396,7 @@ function fxTick(dt){
   for(const t of S.texts)t.t+=dt;S.texts=S.texts.filter(t=>t.t<0.6);
   for(const r of S.rings)r.t+=dt;S.rings=S.rings.filter(r=>r.t<0.25);
   if(S.pair&&(S.pair.t+=dt)>=S.pair.dur)S.pair=null;
+  if(S.tierFlash>0)S.tierFlash-=dt;
 }
 function afterTick(dt){for(const a of S.after)a.t+=dt;S.after=S.after.filter(a=>a.t<0.22);}
 
@@ -434,7 +443,7 @@ function render(){
     else spr(ENEMY,e.x-4+(tell?(Math.random()<0.5?-1:1):0),e.y-4,EPAL,{flip:a.ex>S.p.x});o.globalAlpha=1;}}));
   const hurt=S.hurt<0.35,blink=hurt&&Math.floor(S.hurt*30)%2===0;
   const bob=S.walkT>0?Math.floor(S.walkT*5)%2:!S.dash&&!S.knock&&Math.sin(S.now*3.2)>0.2?1:0; // 서 있을 때 숨쉬듯 1px 오르내림 (그림만, 판정 위치는 그대로)
-  const drawPlayer=()=>{drawScarf(S.p.x,S.p.y+bob,S.p.face);spr(S.walkT>0&&Math.floor(S.walkT*5)%2?PLAYER_STEP:PLAYER,S.p.x-2,S.p.y-7+bob,PPAL,{flip:S.p.face<0,flash:blink?C.white:null});drawSword(bob);};
+  const drawPlayer=()=>{drawScarf(S.p.x,S.p.y+bob,S.p.face);spr(S.walkT>0&&Math.floor(S.walkT*5)%2?PLAYER_STEP:PLAYER,S.p.x-2,S.p.y-7+bob,tierOf(S.combo)?{...PPAL,R:TIER_COL[tierOf(S.combo)]}:PPAL,{flip:S.p.face<0,flash:blink?C.white:null});drawSword(bob);};
   actors.push({y:S.p.y,draw:drawPlayer});
   actors.sort((a,b)=>a.y-b.y).forEach(a=>a.draw());
 
@@ -462,7 +471,9 @@ function render(){
     ringEl(a.ex,a.ey+1,rx,rx*0.45,c,age<0.35?0.95:0.4);
     if(age<0.25){const pa=1-age/0.25;o.globalAlpha=pa;o.fillStyle=c;o.fillRect(Math.round(a.ex)-1,Math.round(a.ey)-20,3,21);
       o.fillStyle=C.white;o.fillRect(Math.round(a.ex),Math.round(a.ey)-20,1,21);o.globalAlpha=1;glow(a.ex,a.ey-8,14,c,0.6*pa);}}
-  for(let i=0;i<S.after.length;i+=2){const a=S.after[i];o.globalAlpha=0.6*(1-a.t/0.22);spr(PLAYER,a.x-2,a.y-7,PPAL,{flip:a.face<0,flash:'#b0303a'});}
+  {const tr=tierOf(S.combo);if(tr>=2||S.tierFlash>0){const rx=Math.min(30,(AX1-AX0)*0.36),c=TIER_COL[Math.max(tr,1)],pulse=0.5+0.5*Math.sin(t*5); // 높은 콤보 단계: 바닥 룬 원이 빛남
+    ringEl(CX,CY,rx,rx*0.66,c,Math.max(tr>=2?0.35+0.25*pulse:0,S.tierFlash||0));ringEl(CX,CY,rx*0.73,rx*0.66*0.7,c,Math.max(tr>=3?0.3+0.2*pulse:0,(S.tierFlash||0)*0.8));glow(CX,CY,rx,c,Math.max(tr>=2?0.08:0,(S.tierFlash||0)*0.3));}}
+  for(let i=0;i<S.after.length;i+=2){const a=S.after[i];o.globalAlpha=0.6*(1-a.t/0.22);spr(PLAYER,a.x-2,a.y-7,PPAL,{flip:a.face<0,flash:TIER_DARK[tierOf(S.combo)]});}
   o.globalAlpha=1;
   // parry zones: outer dotted ring = GOOD, inner solid ring = PERFECT; they light up while a shot is inside
   {const c=chest();let inGood=false,inPerf=false;
@@ -536,7 +547,7 @@ function render(){
     ctx.fillStyle='rgba(11,8,20,0.92)';ctx.strokeStyle=P.bad?C.red:C.gold;ctx.lineWidth=Math.max(1,K*(P.bad?0.8:0.5));
     ctx.beginPath();if(ctx.roundRect)ctx.roundRect(X-pw/2,Y-ph/2,pw,ph,K*1.5);else ctx.rect(X-pw/2,Y-ph/2,pw,ph);ctx.fill();ctx.stroke();
     ctx.fillStyle=P.bad?'#ffb3b3':C.gold;ctx.fillText(txt,X,Y+K*0.3);ctx.globalAlpha=1;}}
-  for(const tx of S.texts){ctx.globalAlpha=1-tx.t/0.6;ctx.font=(tx.s==='PERFECT'?6:5)*K+'px "Press Start 2P", monospace';
+  for(const tx of S.texts){ctx.globalAlpha=1-tx.t/0.6;ctx.font=(tx.big?Math.round(lerp(14,9,Math.min(1,tx.t/0.15))):tx.s==='PERFECT'?6:5)*K+'px "Press Start 2P", monospace';
     const y=Math.round((tx.y-tx.t*16)*K),x=Math.round(tx.x*K);ctx.fillStyle='#0b0814';ctx.fillText(tx.s,x+K*0.6,y+K*0.6);ctx.fillStyle=tx.c;ctx.fillText(tx.s,x,y);}
   ctx.globalAlpha=1;
   if(S.tapHint&&S.state==='play'){const c=chest();ctx.font=6*K+'px "Press Start 2P", monospace';ctx.fillStyle='#0b0814';ctx.fillText('TAP!',c.x*K+K*0.6,(c.y+PERF_R+9)*K+K*0.6);ctx.fillStyle=C.white;ctx.fillText('TAP!',c.x*K,(c.y+PERF_R+9)*K);}
@@ -549,7 +560,7 @@ let lastHud='';
 function hud(){const tut=S.mode==='tutorial',s=S.score.toLocaleString(),c=S.combo+' ×'+mult(),endless=S.mode==='endless',
   lp=tut?tutStage(Math.max(0,S.qn-1))+'/3':endless?'♥'.repeat(Math.max(0,S.lives))+'♡'.repeat(LIVES-Math.max(0,S.lives)):Math.max(1,S.lap)+'/'+LAPS;
   {const h=S.state!=='play';if(el('pauseBtn').hidden!==h)el('pauseBtn').hidden=h;} // 바뀔 때만 DOM을 건드림
-  const key=S.mode+s+c+lp;if(key===lastHud)return;lastHud=key;el('score').textContent=s;el('combo').textContent=c;el('lap').textContent=lp;
+  const key=S.mode+s+c+lp;if(key===lastHud)return;lastHud=key;el('score').textContent=s;el('combo').textContent=c;el('lap').textContent=lp;el('combo').style.color=tierOf(S.combo)?TIER_COL[tierOf(S.combo)]:''; // F-23 콤보 단계 색
   for(const id of ['score','combo'])el(id).parentNode.style.visibility=tut?'hidden':''; // 튜토리얼은 점수 없음
   el('lapLabel').textContent=tut?'단계':endless?'체력':'바퀴';}
 
@@ -616,6 +627,7 @@ function showResults(){
   let bm='';if(endless){const b=load('wp-endless-best');if(S.score>b){save('wp-endless-best',S.score);bm=b?'최고 기록 갱신 (이전 '+b.toLocaleString()+'점)':'첫 기록';}else bm='내 최고 기록 '+b.toLocaleString()+'점';}
   el('bestMsg').textContent=bm;el('nickForm').hidden=endless;
   el('finalScore').textContent=S.score.toLocaleString();
+  {const g=grade(S.events),b=el('grade');b.hidden=!g;if(g){b.textContent=g;b.className='grade g'+g;void b.offsetWidth;b.classList.add('stamp');}} // F-24 결과 등급 도장
   el('sPerfect').textContent=S.perfect;el('sGood').textContent=S.good;el('sMiss').textContent=S.missN;el('sWrong').textContent=S.wrongN; // 놓침은 손(타이밍), 잘못 벰은 머리(뜻 혼동)
   {const a=accuracy(S.events);el('sAcc').textContent=pct(a)+'% ('+a.ok+'/'+a.n+')';} // F-18 문제 단위 정답률
   el('sTime').textContent=Math.floor(sec/60)+':'+String(Math.round(sec%60)).padStart(2,'0');
@@ -681,6 +693,7 @@ async function shareCard(){
   t(S.mode==='endless'?'ENDLESS':'DAILY #'+DAILY.date,cw/2,210,'22px '+PX,'#9d94b8');
   t('SCORE',cw/2,310,'22px '+PX,'#9d94b8');t(S.score.toLocaleString(),cw/2,400,'72px '+PX,'#ece6f7');
   const a=accuracy(S.events);t('정답률 '+pct(a)+'% ('+a.ok+'/'+a.n+')',cw/2,480,'44px '+HD,'#ffe28a');
+  {const gr=grade(S.events);if(gr){g.save();g.translate(cw-150,330);g.rotate(-0.2);g.strokeStyle=GRADE_COL[gr];g.lineWidth=8;g.strokeRect(-62,-62,124,124);t(gr,0,34,'84px '+PX,GRADE_COL[gr]);g.restore();}} // F-24 등급 도장
   const sec=Math.round((Date.parse(lastRun.endedAt)-Date.parse(lastRun.startedAt))/1000);
   const cells=[['PERFECT',S.perfect],['GOOD',S.good],['놓침',S.missN],['잘못 벰',S.wrongN],['최고 콤보',S.maxCombo],['소요 시간',Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')]];
   cells.forEach(([k,v],i)=>{const x=i%2?cw*0.72:cw*0.28,y=580+Math.floor(i/2)*110;t(k,x,y,'700 26px '+KR,'#9d94b8');t(String(v),x,y+50,'32px '+PX,'#ece6f7');});
