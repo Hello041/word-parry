@@ -4,8 +4,8 @@ import {accuracy,pct} from './stats.js';
 (function(){
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18,ORB_R=2,J_PERF=PERF_R+ORB_R,J_GOOD=GOOD_R+ORB_R; // parry zones = distance (px) from the player's chest. 원은 PERF_R·GOOD_R로 그리고, 판정은 탄 반지름만큼 넓게: 탄 가장자리가 원에 닿으면 들어온 것 (변경 12/4)
-const LATE_PERF=0.1,LATE_GOOD=0.2; // 가슴에 닿은 뒤 늦은 탭 여유(초): 0.1초까지 PERFECT, 0.2초까지 GOOD, 그 뒤 놓침
-const WALK=26,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
+const LATE_PERF=0.18,LATE_GOOD=0.3; // 가슴에 닿은 뒤 늦은 탭 여유(초): 0.18초까지 PERFECT, 0.3초까지 GOOD, 그 뒤 놓침 (변경 12/5: 폰 화면·터치 지연 0.08~0.12초를 넣어 재니 0.1/0.2초는 놓침 12~20%)
+const WALK=10,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',blade:'#e8f1ff'};
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
@@ -338,9 +338,10 @@ function update(dt){
     p.x=lerp(D.fx,D.tx,k);p.y=lerp(D.fy,D.ty,k);S.after.push({x:p.x,y:p.y,face:p.face,t:0});
     if(D.t>=D.dur)finishDash();}
   else if(S.knock){const N=S.knock;N.t+=dt;const f=1-N.t/N.dur;p.x+=N.vx*dt*f;p.y+=N.vy*dt*f;if(N.t>=N.dur)S.knock=null;}
-  // 문제 사이(다음 적이 나오기 전)에만 가운데 쪽으로 천천히 걸어간다: 한 번에 조금씩 자리잡고, 탄이 날아오는 동안엔 서 있어 도착 간격이 그대로 (변경 12/5)
-  else if(S.state==='play'&&S.pose.t>0.25&&!S.attacks.some(a=>a.state==='fly'&&a.placed)){const dx=CX-p.x,dy=CY-p.y,d=Math.hypot(dx,dy);
-    if(d>1.5){const st=Math.min(d,WALK*dt);p.x+=dx/d*st;p.y+=dy/d*st;if(Math.abs(dx)>1)p.face=dx>0?1:-1;S.walkT=(S.walkT||0)+dt;walked=true;}}
+  // 벤 뒤 잠깐 서 있다가 가운데 쪽으로 천천히 계속 걸어간다. 가까워질수록 느려져 멈칫 없이 자리잡음 (변경 12/5)
+  // 몸이 움직여도 탄은 정해진 도착 시각(arrive)에 닿게 속도를 맞추므로 도착 간격 0.6초는 그대로
+  else if(S.state==='play'&&S.pose.t>0.25){const dx=CX-p.x,dy=CY-p.y,d=Math.hypot(dx,dy);
+    if(d>0.3){const st=Math.min(d,Math.min(WALK,d*1.2)*dt);p.x+=dx/d*st;p.y+=dy/d*st;if(Math.abs(dx)>2)p.face=dx>0?1:-1;if(d>2){S.walkT=(S.walkT||0)+dt*Math.min(1,d/8);walked=true;}}}
   if(!walked)S.walkT=0;
   p.x=clamp(p.x,AX0+4,AX1-4);p.y=clamp(p.y,AY0+8,AY1);afterTick(dt);
   if(dt>0){const m=Math.min(1,dt*12);S.vx=(S.vx||0)+((p.x-ox)/dt-(S.vx||0))*m;S.vy=(S.vy||0)+((p.y-oy)/dt-(S.vy||0))*m;} // 머플러용 속도
@@ -356,7 +357,8 @@ function update(dt){
         a.dx=-dx/dd;a.dy=-dy/dd;
         if(a.kind==='delay'&&a.paused<0&&a.moved>=a.dist0*0.45)a.paused=0;
         if(a.paused>=0&&a.paused<0.4){a.paused+=dt;const w=Math.cos(S.now*40)*0.5;a.x+=-a.dy*w;a.y+=a.dx*w;}
-        else{const step=Math.min(a.speed*dt,dd);a.x+=dx/dd*step;a.y+=dy/dd*step;a.moved+=step;}
+        else{const left=a.arrive?a.arrive-S.now:0,v=left>0.05?clamp(dd/left,a.speed*0.6,a.speed*1.6):a.speed,step=Math.min(v*dt,dd); // 도착 시각에 맞춰 닿게: 몸이 걸어도 탄 간격 유지
+         a.x+=dx/dd*step;a.y+=dy/dd*step;a.moved+=step;}
         flyUpdate(a,Math.hypot(c.x-a.x,c.y-a.y));
         if(S.state==='play'&&Math.hypot(c.x-a.x,c.y-a.y)<=HIT_R&&(!a.correct||(a.late=(a.late||0)+dt)>LATE_GOOD))getHit(a); // 늦은 탭 여유는 정답 탄만, 함정은 닿으면 바로 사라짐
       }
@@ -431,8 +433,8 @@ function render(){
     if(a.hitT>0){const j=Math.floor(a.hitT*60)%2?2:-2;spr(ENEMY,e.x-4+j,e.y-4,EPAL,{flip:a.ex>S.p.x,flash:Math.floor(a.hitT*40)%2?C.white:KIND_COL[a.kind]});}
     else spr(ENEMY,e.x-4+(tell?(Math.random()<0.5?-1:1):0),e.y-4,EPAL,{flip:a.ex>S.p.x});o.globalAlpha=1;}}));
   const hurt=S.hurt<0.35,blink=hurt&&Math.floor(S.hurt*30)%2===0;
-  const bob=S.walkT>0?Math.floor(S.walkT*8)%2:!S.dash&&!S.knock&&Math.sin(S.now*3.2)>0.2?1:0; // 서 있을 때 숨쉬듯 1px 오르내림 (그림만, 판정 위치는 그대로)
-  const drawPlayer=()=>{drawScarf(S.p.x,S.p.y+bob,S.p.face);spr(S.walkT>0&&Math.floor(S.walkT*8)%2?PLAYER_STEP:PLAYER,S.p.x-2,S.p.y-7+bob,PPAL,{flip:S.p.face<0,flash:blink?C.white:null});drawSword(bob);};
+  const bob=S.walkT>0?Math.floor(S.walkT*5)%2:!S.dash&&!S.knock&&Math.sin(S.now*3.2)>0.2?1:0; // 서 있을 때 숨쉬듯 1px 오르내림 (그림만, 판정 위치는 그대로)
+  const drawPlayer=()=>{drawScarf(S.p.x,S.p.y+bob,S.p.face);spr(S.walkT>0&&Math.floor(S.walkT*5)%2?PLAYER_STEP:PLAYER,S.p.x-2,S.p.y-7+bob,PPAL,{flip:S.p.face<0,flash:blink?C.white:null});drawSword(bob);};
   actors.push({y:S.p.y,draw:drawPlayer});
   actors.sort((a,b)=>a.y-b.y).forEach(a=>a.draw());
 
