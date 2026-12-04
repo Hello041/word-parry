@@ -44,6 +44,15 @@ test('판정 간격 0.15초 미만이 연속이면 거절, 시간이 거꾸로 �
   assert.equal(checkRun('daily', ev2, WORDS), 'order');
 });
 
+test('중간에 나간 판(quit)은 안 나온 문제를 허용, 그래도 단어·중복은 검사', () => {
+  const ev = daily().slice(0, 13);
+  assert.equal(checkRun('daily', ev, WORDS), 'count');
+  assert.equal(checkRun('daily', ev, WORDS, true), null);
+  const ev2 = ev.slice(); ev2.splice(1, 0, { ...ev2[0], t: ev2[0].t + 700 });
+  assert.equal(checkRun('daily', ev2, WORDS, true), 'count');
+  assert.equal(checkRun('daily', [...ev, { word: 'apple', result: 'perfect', lap: 2, t: 99999 }], WORDS, true), 'word');
+});
+
 test('무한 모드·튜토리얼은 단어와 문제 수를 보지 않는다', () => {
   assert.equal(checkRun('endless', [{ word: 'anything', result: 'perfect', lap: 0, t: 100 }], []), null);
 });

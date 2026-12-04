@@ -19,7 +19,7 @@ let DAILY=null; // {date, words:[{id, word, meaning}]}
 async function loadDaily(){
   const b=document.getElementById('startBtn');if(b.disabled)return;b.disabled=true;b.textContent='LOADING';
   try{const r=await fetch('/api/daily');if(!r.ok)throw new Error(r.status);DAILY=await r.json();
-    document.getElementById('seedLabel').textContent='DAILY #'+DAILY.date;b.textContent='START';showReadyBest();}
+    document.getElementById('seedLabel').textContent='DAILY #'+DAILY.date;b.textContent='DAILY START';showReadyBest();}
   catch(e){b.textContent='다시 시도';document.getElementById('bestReady').textContent='오늘의 단어를 불러오지 못했어요. 네트워크를 확인해 주세요.';}
   b.disabled=false;
 }
@@ -40,7 +40,7 @@ function tutCues(){
     if(st===1&&a.correct&&qid<2&&inPerf&&!seen.has('p'+qid))return cue('p'+qid,'지금 탭! 안쪽 원에 들어왔어요','tap');
     if(st===2&&!a.correct&&d<=J_GOOD&&!seen.has('decoy'))return cue('decoy','"'+a.word+'"는 뜻이 달라요. 탭하지 말고 흘려보내요',1.6);
     if(st===3&&a.correct&&!seen.has('pp')){
-      if(d<=J_GOOD&&!seen.has('g'))return cue('g','바깥 원: 여기서 베면 GOOD (되받아치기)',1.3);
+      if(d<=J_GOOD&&!seen.has('g'))return cue('g','바깥 원: 지금 탭하면 GOOD (되받아치기)','tap'); // GOOD도 직접 베 보게 (변경 12/4)
       if(inPerf&&seen.has('g'))return cue('pp','안쪽 원: 지금 탭하면 PERFECT (돌진해서 베기)','tap');
     }
   }
@@ -256,7 +256,7 @@ function orbPos(a){
 }
 
 function press(){
-  if(S.state!=='play')return;
+  if(S.state!=='play'||S.paused)return;
   if(S.cue){if(S.cue.wait!=='tap')return;endCue();} // 탭 대기 멈춤이면 풀고 바로 판정
   if(S.freeze>0){S.queued=true;return}
   if(S.cooldown>0)return;
@@ -316,6 +316,7 @@ function getHit(a){
 function finish(clear){if(S.state!=='play')return;S.state='ending';S.endT=clear?0.5:0.8;S.clear=clear;}
 
 function update(dt){
+  if(S.paused)return; // F-22 일시정지: 시간·탄·멈춤 연출 모두 정지
   if(S.shakeT>0){S.shakeT-=dt;if(S.shakeT<=0)S.shakeAmp=0;}
   if(S.flash>0){S.flash-=dt;if(S.flash<=0&&S.flashSeq.length>1){S.flashSeq.shift();S.flash=S.flashSeq[0].t;S.flashCol=S.flashSeq[0].c;}}
   fxTick(dt);
@@ -521,6 +522,7 @@ const el=id=>document.getElementById(id);
 let lastHud='';
 function hud(){const tut=S.mode==='tutorial',s=S.score.toLocaleString(),c=S.combo+' ×'+mult(),endless=S.mode==='endless',
   lp=tut?tutStage(Math.max(0,S.qn-1))+'/3':endless?'♥'.repeat(Math.max(0,S.lives))+'♡'.repeat(LIVES-Math.max(0,S.lives)):Math.max(1,S.lap)+'/'+LAPS;
+  el('pauseBtn').hidden=S.state!=='play';
   const key=S.mode+s+c+lp;if(key===lastHud)return;lastHud=key;el('score').textContent=s;el('combo').textContent=c;el('lap').textContent=lp;
   for(const id of ['score','combo'])el(id).parentNode.style.visibility=tut?'hidden':''; // 튜토리얼은 점수 없음
   el('lapLabel').textContent=tut?'단계':endless?'체력':'바퀴';}
@@ -542,6 +544,28 @@ function start(mode='daily'){if(mode==='daily'&&!DAILY){loadDaily();return;}audi
   S.startedAt=new Date().toISOString();S.firstPlayMs=played?null:Math.round(performance.now()-PAGE_T0);S.retry=isRetry;played=true;isRetry=false;
   show(null);el('copyField').hidden=true;el('copyBtn').textContent='기록 복사';el('shareBtn').textContent='이미지';lastHud='';}
 let overAt=0;
+// ---- F-22 일시정지·나가기. 데일리에서 나가면 지금까지의 기록으로 판을 끝낸다(첫 판이면 그 점수로 랭킹 반영) ----
+function pause(){if(S.state!=='play'||S.paused)return;S.paused=true;if(ac&&ac.state==='running')ac.suspend();
+  el('pauseNote').textContent=S.mode==='daily'?(S.retry?'나가면 이 판은 여기서 끝나요 (연습 판, 랭킹 미반영)':'나가면 이 판이 오늘의 첫 판으로 기록돼요. 지금까지 점수로 랭킹에 반영돼요'):S.mode==='endless'?'나가면 지금까지 기록으로 결과를 보여줘요':'나가면 튜토리얼을 건너뛰어요';
+  show('ovPause');el('resumeBtn').focus({preventScroll:true});}
+function resume(){if(!S.paused)return;S.paused=false;show(null);if(ac&&ac.state==='suspended')ac.resume();}
+function quit(){if(!S.paused)return;S.paused=false;if(ac&&ac.state==='suspended')ac.resume();show(null);
+  if(S.mode==='tutorial'){S.state='ready';stopAllFly();lsSet('wp-tutorial','1');el('guide').hidden=true;S.cue=null;showReadyBest();show('ovReady');return;}
+  S.quit=true;showResults();}
+el('pauseBtn').addEventListener('click',e=>{e.stopPropagation();pause();});
+el('pauseBtn').addEventListener('pointerdown',e=>e.stopPropagation());
+el('resumeBtn').addEventListener('click',resume);el('quitBtn').addEventListener('click',quit);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();}); // 다른 앱으로 가면 자동 일시정지
+// ---- F-21 데일리 단어 미리보기: 10개를 먼저 보고(10초, 건너뛰기 가능) 시작. 1바퀴가 찍기가 아니라 떠올리기가 되게 ----
+const PREVIEW_SEC=10;let pvTimer=null;
+function stopPreview(){clearInterval(pvTimer);pvTimer=null;}
+function preview(){if(!DAILY){loadDaily();return;}audio();stopPreview();
+  const ul=el('pvList');ul.textContent='';
+  for(const w of DAILY.words){const li=document.createElement('li'),b=document.createElement('b'),sp=document.createElement('span');b.textContent=w.word;sp.textContent=w.meaning;li.append(b,sp);ul.appendChild(li);}
+  let left=PREVIEW_SEC;const b=el('pvStart'),tick=()=>{b.textContent='START '+left;};tick();show('ovPreview');b.focus({preventScroll:true});
+  pvTimer=setInterval(()=>{if(--left<=0){stopPreview();start('daily');}else tick();},1000);}
+el('pvStart').addEventListener('click',()=>{stopPreview();start('daily');});
+el('pvBack').addEventListener('click',()=>{stopPreview();isRetry=false;S.state='ready';showReadyBest();show('ovReady');});
 async function startTutorial(){
   if(!TUT){const b=el('tutBtn');b.disabled=true;
     try{TUT=(await api('/api/words?sets=0')).words;}catch(e){el('bestReady').textContent='튜토리얼 단어를 불러오지 못했어요. 다시 눌러 주세요.';el('ovReady').hidden=false;}
@@ -561,12 +585,12 @@ function showResults(){
   const endless=S.mode==='endless';
   if(endless)lsSet('wp-weights',JSON.stringify(WEIGHTS));else save(bestKey(),Math.max(load(bestKey()),S.score));
   // F-10 결과: 점수, PERFECT·GOOD·오답 수, 소요 시간, 이번 판 오답 전체(판 기록과 같은 순서)
-  el('overTitle').textContent=(endless?'무한 모드 종료 (':'데일리 완주! (')+S.answered+'문제)';
+  el('overTitle').textContent=(endless?'무한 모드 종료 (':S.quit?'데일리 중단 (':'데일리 완주! (')+S.answered+'문제)';
   // F-06 내 최고 기록 갱신 표시 (기기에 저장)
   let bm='';if(endless){const b=load('wp-endless-best');if(S.score>b){save('wp-endless-best',S.score);bm=b?'최고 기록 갱신! (이전 '+b.toLocaleString()+'점)':'첫 기록!';}else bm='내 최고 기록 '+b.toLocaleString()+'점';}
   el('bestMsg').textContent=bm;el('nickForm').hidden=endless;
   el('finalScore').textContent=S.score.toLocaleString();
-  el('sPerfect').textContent=S.perfect;el('sGood').textContent=S.good;el('sWrong').textContent=S.wrongN+S.missN;
+  el('sPerfect').textContent=S.perfect;el('sGood').textContent=S.good;el('sMiss').textContent=S.missN;el('sWrong').textContent=S.wrongN; // 놓침은 손(타이밍), 잘못 벰은 머리(뜻 혼동)
   {const a=accuracy(S.events);el('sAcc').textContent=pct(a)+'% ('+a.ok+'/'+a.n+')';} // F-18 문제 단위 정답률
   el('sTime').textContent=Math.floor(sec/60)+':'+String(Math.round(sec%60)).padStart(2,'0');
   {const rv=el('review');rv.textContent='';
@@ -576,7 +600,7 @@ function showResults(){
   el('nickInput').value=lsGet('wp-nick')||'';el('rankBox').hidden=true;
   show('ovOver');el('againBtn').focus({preventScroll:true});
   // F-13: 점수가 아니라 문제별 기록을 보낸다
-  lastRun={runKey:newKey(),mode:S.mode,date:DAILY?DAILY.date:undefined,events:S.events,startedAt:S.startedAt,endedAt,firstPlayMs:S.firstPlayMs,retry:S.retry};
+  lastRun={runKey:newKey(),quit:!!S.quit,mode:S.mode,date:DAILY?DAILY.date:undefined,events:S.events,startedAt:S.startedAt,endedAt,firstPlayMs:S.firstPlayMs,retry:S.retry};
   submitRun();
 }
 async function submitRun(){
@@ -588,16 +612,20 @@ async function submitRun(){
   catch(e){if(e.status===422){el('saveMsg').textContent='기록이 올바르지 않아 저장하지 않았어요';return;} // F-13 거절은 다시 보내도 같음
     el('saveMsg').textContent='';el('retrySave').hidden=false;} // F-10: 저장 실패해도 결과는 그대로
 }
-async function loadRanking(){ // F-14
-  try{const r=await api('/api/ranking?date='+DAILY.date),ol=el('rankList');ol.textContent='';
+async function loadRanking(p='rank'){ // F-14. p='rank'는 결과 화면, 'rk'는 홈의 랭킹 화면
+  try{const r=await api('/api/ranking?date='+DAILY.date),ol=el(p+'List');ol.textContent='';
     r.top.forEach((x,i)=>{const li=document.createElement('li');
       for(const [tag,txt] of [['b',(i+1)+'위'],['span',x.nickname],['span',x.score.toLocaleString()],['small',(x.ms/1000).toFixed(1)+'초']]){const c=document.createElement(tag);c.textContent=txt;li.appendChild(c);}
       if(r.me&&r.me.rank===i+1)li.className='me';ol.appendChild(li);});
     if(!r.top.length){const li=document.createElement('li');li.textContent='아직 기록이 없어요';ol.appendChild(li);}
-    el('rankMe').textContent=r.me?'내 순위 '+r.me.rank+'위 · '+r.me.score.toLocaleString()+'점':'';
-    el('rankBox').hidden=false;}
-  catch(e){}
+    el(p+'Me').textContent=r.me?'내 순위 '+r.me.rank+'위 · '+r.me.score.toLocaleString()+'점':'';
+    if(p==='rank')el('rankBox').hidden=false;}
+  catch(e){if(p==='rk')el('rkMe').textContent='랭킹을 불러오지 못했어요';}
 }
+el('rankHome').addEventListener('click',async()=>{show('ovRank');el('rkList').textContent='';el('rkMe').textContent='불러오는 중…';
+  if(!DAILY)await loadDaily();
+  if(!DAILY){el('rkMe').textContent='오늘의 단어를 불러오지 못했어요';return;}
+  el('rkDate').textContent=DAILY.date+' · 하루 첫 판만 반영';loadRanking('rk');});
 el('nickForm').addEventListener('submit',async e=>{
   e.preventDefault();const n=el('nickInput').value.trim(),len=[...n].length;
   if(len<2||len>12){el('saveMsg').textContent='닉네임은 2~12자로 정해 주세요';return;}
@@ -605,9 +633,9 @@ el('nickForm').addEventListener('submit',async e=>{
   catch(err){el('saveMsg').textContent='닉네임 저장 실패, 다시 시도해 주세요';}
 });
 el('retrySave').addEventListener('click',submitRun);
-el('startBtn').addEventListener('click',()=>start());
+el('startBtn').addEventListener('click',()=>preview());
 el('tutBtn').addEventListener('click',startTutorial);
-el('againBtn').addEventListener('click',()=>{if(performance.now()-overAt>400){isRetry=true;start(S.mode);}});
+el('againBtn').addEventListener('click',()=>{if(performance.now()-overAt>400){isRetry=true;S.mode==='daily'?preview():start(S.mode);}});
 el('homeBtn').addEventListener('click',()=>{S.state='ready';showReadyBest();show('ovReady');});
 const shareText=()=>'WORD PARRY · '+(S.mode==='endless'?'무한 모드':DAILY.date+' 데일리')+' · '+S.score.toLocaleString()+'점 · 맞힌 단어 '+S.correctN+' · PERFECT '+S.perfect;
 el('copyBtn').addEventListener('click',()=>{
@@ -628,7 +656,7 @@ async function shareCard(){
   t('SCORE',cw/2,310,'22px '+PX,'#9d94b8');t(S.score.toLocaleString(),cw/2,400,'72px '+PX,'#ece6f7');
   const a=accuracy(S.events);t('정답률 '+pct(a)+'% ('+a.ok+'/'+a.n+')',cw/2,480,'44px '+HD,'#ffe28a');
   const sec=Math.round((Date.parse(lastRun.endedAt)-Date.parse(lastRun.startedAt))/1000);
-  const cells=[['PERFECT',S.perfect],['GOOD',S.good],['오답',S.wrongN+S.missN],['최고 콤보',S.maxCombo],['소요 시간',Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')],['문제',S.answered]];
+  const cells=[['PERFECT',S.perfect],['GOOD',S.good],['놓침',S.missN],['잘못 벰',S.wrongN],['최고 콤보',S.maxCombo],['소요 시간',Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')]];
   cells.forEach(([k,v],i)=>{const x=i%2?cw*0.72:cw*0.28,y=580+Math.floor(i/2)*110;t(k,x,y,'700 26px '+KR,'#9d94b8');t(String(v),x,y+50,'32px '+PX,'#ece6f7');});
   t(location.host,cw/2,chh-60,'700 24px '+KR,'#9d94b8');
   const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob)throw new Error('toBlob');
@@ -646,13 +674,14 @@ window.addEventListener('keydown',e=>{
   if(e.target&&(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')&&S.state!=='play')return; // 닉네임 입력 중엔 무시
   e.preventDefault();if(e.repeat)return;
   if(S.state==='play')press();
-  else if(S.state==='ready'&&el('ovReady').hidden===false)start();
-  else if(S.state==='over'&&!el('ovOver').hidden&&performance.now()-overAt>500){isRetry=true;start(S.mode);}
+  else if(!el('ovPreview').hidden){stopPreview();start('daily');}
+  else if(S.state==='ready'&&el('ovReady').hidden===false)preview();
+  else if(S.state==='over'&&!el('ovOver').hidden&&performance.now()-overAt>500){isRetry=true;S.mode==='daily'?preview():start(S.mode);}
 });
 
 // ---- F-07 범위 선택, F-08 단어장 편집 (저장은 F-15 /api/decks) ----
 let POOL=[],DECKS=[],editing=null;const SEL_SETS=new Set(),SEL_DECKS=new Set();
-function show(id){for(const o of ['ovReady','ovOver','ovRange','ovDecks','ovDeck','ovStats'])el(o).hidden=o!==id;}
+function show(id){for(const o of ['ovReady','ovOver','ovRange','ovDecks','ovDeck','ovStats','ovPreview','ovPause','ovRank'])el(o).hidden=o!==id;}
 const press_=(b,on)=>b.setAttribute('aria-pressed',on?'true':'false');
 for(let i=1;i<=30;i++){const b=document.createElement('button');b.type='button';b.textContent=(i*10-9)+'~'+i*10;press_(b,false);
   b.addEventListener('click',()=>{SEL_SETS.has(i)?SEL_SETS.delete(i):SEL_SETS.add(i);press_(b,SEL_SETS.has(i));rangeCount();});el('setGrid').appendChild(b);}
@@ -676,7 +705,7 @@ async function loadDecks(){renderDecks();
   try{DECKS=(await api('/api/decks')).decks;renderDecks();}catch(e){el('rangeMsg').textContent=el('decksMsg').textContent='내 단어장을 불러오지 못했어요';}}
 el('endlessHome').addEventListener('click',()=>{show('ovRange');loadDecks();});
 el('deckHome').addEventListener('click',()=>{el('decksMsg').textContent='';show('ovDecks');loadDecks();});
-for(const id of ['rangeBack','decksBack','statsBack'])el(id).addEventListener('click',()=>{showReadyBest();show('ovReady');});
+for(const id of ['rangeBack','decksBack','statsBack','rankBack'])el(id).addEventListener('click',()=>{showReadyBest();show('ovReady');});
 // ---- F-19 내 기록: 누적·모드별·최근 7일 정답률, 자주 틀리는 단어로 복습 ----
 let WEAK=[];
 const accTxt=a=>a.n?pct(a)+'% ('+a.ok+'/'+a.n+')':'-';

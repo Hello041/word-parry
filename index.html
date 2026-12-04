@@ -37,9 +37,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .hud small{display:block;font-size:.75em;color:var(--muted);letter-spacing:.08em;margin-bottom:3px;white-space:nowrap}
 .hud b{display:block;font-family:var(--f-pixel);font-size:1em;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}
 #hearts{color:var(--fast)}
-#mute{pointer-events:auto;flex:none;font-family:var(--f-pixel);font-size:.7em;background:rgba(20,17,34,.8);color:var(--muted);
+#mute,#pauseBtn{pointer-events:auto;flex:none;font-family:var(--f-pixel);font-size:.7em;background:rgba(20,17,34,.8);color:var(--muted);
   border:1px solid var(--line);border-radius:4px;width:34px;height:34px;cursor:pointer;padding:0}
-#mute:focus-visible,.btn:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+#mute:focus-visible,#pauseBtn:focus-visible,.btn:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 
 .guide{position:absolute;top:4em;left:8px;right:8px;z-index:2;pointer-events:none;text-align:center;font:700 1em var(--f-body);
   color:var(--gold);background:rgba(11,8,20,.8);border:1px solid var(--line);border-radius:6px;padding:8px 10px;text-wrap:balance}
@@ -58,6 +58,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);box-shadow:none;min-width:0;padding:12px 18px;font:700 .95em var(--f-body);letter-spacing:0}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,9em));gap:10px 18px;font-size:.85em;color:var(--muted)}
 .stats .wide{grid-column:1/-1}
+.review #pvList{max-height:none}
+.review #pvList li{padding:4px 8px}
 .actions .row .btn.ghost{padding:12px 4px}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px;text-align:center}
 .days .bar{height:3.2em;display:flex;align-items:flex-end;background:var(--panel);border-radius:3px;overflow:hidden}
@@ -108,6 +110,7 @@ textarea.field{resize:vertical;min-height:8em}
       <div class="cell"><small>점수</small><b id="score">0</b></div>
       <div class="cell"><small>콤보</small><b id="combo">0 ×1</b></div>
       <div class="cell"><small id="lapLabel">바퀴</small><b id="lap">1/4</b></div>
+      <button id="pauseBtn" type="button" aria-label="일시정지" hidden>II</button>
       <button id="mute" type="button" aria-label="소리 끄기">♪</button>
     </div>
     <div class="guide" id="guide" hidden aria-live="polite"></div>
@@ -118,13 +121,16 @@ textarea.field{resize:vertical;min-height:8em}
       <h2 style="margin-top:1em">뜻에 맞는 단어만 베어내세요</h2>
       <p id="bestReady"></p>
       <div class="actions">
-        <button class="btn" id="startBtn" type="button">START</button>
+        <button class="btn" id="startBtn" type="button">DAILY START</button>
         <div class="row">
           <button class="btn ghost" id="endlessHome" type="button">무한 모드</button>
           <button class="btn ghost" id="deckHome" type="button">내 단어장</button>
           <button class="btn ghost" id="statsHome" type="button">내 기록</button>
         </div>
-        <button class="btn ghost" id="tutBtn" type="button">튜토리얼 다시 하기</button>
+        <div class="row">
+          <button class="btn ghost" id="tutBtn" type="button">튜토리얼</button>
+          <button class="btn ghost" id="rankHome" type="button">랭킹</button>
+        </div>
       </div>
       <p class="note credit">단어: <a href="https://newgeneralservicelist.com/toeic-service-list" target="_blank" rel="noopener">TOEIC Service List</a> (Browne &amp; Culligan), <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a> · 한글 뜻 추가<br>이펙트: <a href="https://github.com/patch-gg/pixelfx" target="_blank" rel="noopener">pixelfx</a> (MIT)</p>
     </div>
@@ -136,8 +142,9 @@ textarea.field{resize:vertical;min-height:8em}
         <div class="wide">정답률<b id="sAcc">0%</b></div>
         <div>PERFECT<b id="sPerfect">0</b></div>
         <div>GOOD<b id="sGood">0</b></div>
-        <div>오답<b id="sWrong">0</b></div>
-        <div>소요 시간<b id="sTime">0</b></div>
+        <div>놓침<b id="sMiss">0</b></div>
+        <div>잘못 벰<b id="sWrong">0</b></div>
+        <div class="wide">소요 시간<b id="sTime">0</b></div>
       </div>
       <div class="review"><span>이번 판 오답</span><ul id="review"></ul></div>
       <p id="bestMsg"></p>
@@ -172,6 +179,37 @@ textarea.field{resize:vertical;min-height:8em}
     </div>
 
     <!-- 내 단어장 관리 (만들기·편집·삭제) -->
+    <!-- F-22 일시정지·나가기 -->
+    <div class="overlay" id="ovPause" hidden>
+      <h2>일시정지</h2>
+      <p id="pauseNote" class="note"></p>
+      <div class="actions">
+        <button class="btn kr" id="resumeBtn" type="button">계속하기</button>
+        <button class="btn ghost" id="quitBtn" type="button">나가기</button>
+      </div>
+    </div>
+
+    <!-- F-21 데일리 단어 미리보기 -->
+    <div class="overlay" id="ovPreview" hidden>
+      <h2>오늘의 단어</h2>
+      <p class="note">한 번 훑어보고 시작해요</p>
+      <div class="review"><ul id="pvList"></ul></div>
+      <div class="actions">
+        <button class="btn" id="pvStart" type="button">START</button>
+        <button class="btn ghost" id="pvBack" type="button">홈으로</button>
+      </div>
+    </div>
+
+    <!-- F-14 홈에서 보는 오늘의 랭킹 -->
+    <div class="overlay" id="ovRank" hidden>
+      <h2>오늘의 랭킹</h2>
+      <p id="rkDate" class="note"></p>
+      <div class="review"><ol id="rkList"></ol><p id="rkMe" class="note"></p></div>
+      <div class="actions">
+        <button class="btn ghost" id="rankBack" type="button">홈으로</button>
+      </div>
+    </div>
+
     <!-- F-19 내 기록 -->
     <div class="overlay" id="ovStats" hidden>
       <h2>내 기록</h2>

@@ -1,5 +1,5 @@
 // 실제 Neon DB로 API 동작을 확인한다: npm run verify:api (.env의 DATABASE_URL 필요)
-// 테스트용 기기 ID 3개로만 쓰고, 끝나면 그 기기의 행을 모두 지운다. 실패하면 어느 확인에서 멈췄는지 보여준다.
+// 테스트용 기기 ID 4개로만 쓰고, 끝나면 그 기기의 행을 모두 지운다. 실패하면 어느 확인에서 멈췄는지 보여준다.
 import assert from 'node:assert/strict';
 import runs from '../api/runs.js';
 import ranking from '../api/ranking.js';
@@ -9,7 +9,7 @@ import stats from '../api/stats.js';
 import daily, { fill } from '../api/daily.js';
 import { sql } from '../api/_lib.js';
 
-const A = '00000000-0000-4000-8000-00000000aa01', B = '00000000-0000-4000-8000-00000000aa02', C = '00000000-0000-4000-8000-00000000aa03';
+const A = '00000000-0000-4000-8000-00000000aa01', B = '00000000-0000-4000-8000-00000000aa02', C = '00000000-0000-4000-8000-00000000aa03', D = '00000000-0000-4000-8000-00000000aa04';
 const call = (h, { method = 'GET', dev, body, query = {} } = {}) => new Promise(r => {
   const res = { setHeader() {}, status(c) { this.c = c; return this; }, json(b) { r({ c: this.c, b }); } };
   h({ method, headers: dev ? { 'x-device-id': dev } : {}, body, query }, res);
@@ -41,6 +41,8 @@ try {
   console.log('✓ F-13 0.1초 간격 연타 기록 거절');
   assert.equal((await post(A, { retry: true })).b.counted, false);
   console.log('✓ F-14 같은 날 두 번째 판은 랭킹 미반영');
+  const q = await post(D, { events: dailyEvents().slice(0, 13), quit: true });
+  ok('F-22 데일리 중간에 나간 판은 저장되고 첫 판이면 랭킹 반영', () => { assert.equal(q.c, 200); assert.equal(q.b.counted, true); });
 
   // ---- F-11 닉네임, F-14 랭킹 ----
   assert.equal((await call(me, { method: 'PUT', dev: A, body: { nickname: 'x' } })).c, 400);
@@ -92,9 +94,9 @@ try {
   ok('F-12 복습할 날 기록이 없으면 새 단어 10개', () => assert.equal(c, 10));
   console.log('\n모두 통과');
 } finally {
-  await sql`delete from runs where device_id in (${A}, ${B}, ${C})`;
-  await sql`delete from decks where device_id in (${A}, ${B}, ${C})`;
-  await sql`delete from users where device_id in (${A}, ${B}, ${C})`;
+  await sql`delete from runs where device_id in (${A}, ${B}, ${C}, ${D})`;
+  await sql`delete from decks where device_id in (${A}, ${B}, ${C}, ${D})`;
+  await sql`delete from users where device_id in (${A}, ${B}, ${C}, ${D})`;
   await sql`delete from daily_words where date >= '2099-01-01'`;
   console.log('테스트 행 삭제 완료');
 }

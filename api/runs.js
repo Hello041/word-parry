@@ -39,7 +39,7 @@ export default async function handler(req, res) {
   try {
     // F-13 거절 규칙: 데일리 단어, 문제 수, 판정 간격
     const daily = b.mode === 'daily' ? (await sql`select w.word from daily_words d join words w on w.id = d.word_id where d.date = ${date}`).map(r => r.word) : [];
-    const bad = checkRun(b.mode, events, daily);
+    const bad = checkRun(b.mode, events, daily, b.quit === true);
     if (bad) return fail(res, 422, bad);
     await sql`insert into users (device_id) values (${dev}) on conflict do nothing`;
     // F-14 기기·날짜당 첫 데일리 판만 랭킹 반영 (고유 인덱스 runs_one_counted가 최종 보증)
