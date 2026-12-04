@@ -5,7 +5,7 @@ import {accuracy,pct} from './stats.js';
 let W=112,H=200,AX0=16,AX1=176,AY0=22,AY1=100,CX=96,CY=64,YF=0.7,BRAZIERS=[];
 const HIT_R=3,PERF_R=9,GOOD_R=18,ORB_R=2,J_PERF=PERF_R+ORB_R,J_GOOD=GOOD_R+ORB_R; // parry zones = distance (px) from the player's chest. 원은 PERF_R·GOOD_R로 그리고, 판정은 탄 반지름만큼 넓게: 탄 가장자리가 원에 닿으면 들어온 것 (변경 12/4)
 const LATE_PERF=0.1,LATE_GOOD=0.2; // 가슴에 닿은 뒤 늦은 탭 여유(초): 0.1초까지 PERFECT, 0.2초까지 GOOD, 그 뒤 놓침
-const RETURN_K=4,WORD_DY=6,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
+const RET_HOLD=0.18,RET_DUR=0.5,WORD_DY=6,LAPS=4,SHOT_SPEED=40,LIVES=3,SHOT_GAP=0.6,R_MIN=52,R_VAR=8; // F-05 10개×4바퀴, F-02 탄 속도는 거리와 무관하게 일정(px/s)
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const C={fire:'#ff8a3d',fast:'#ff4f8b',delay:'#7ee08a',gold:'#ffe28a',white:'#fff6e0',red:'#ff4d4d',ghost:'#6fe3ff',blade:'#e8f1ff'};
 const KIND_COL={normal:C.fire,normal2:C.fire,fast:C.fast,delay:C.delay};
@@ -223,7 +223,7 @@ function glow(x,y,r,col,a){o.save();o.globalCompositeOperation='lighter';o.globa
 let S;
 function reset(mode='daily'){stopAllFly();const ws=mode==='tutorial'?TUT:mode==='endless'?POOL:DAILY?DAILY.words:[];S={mode,state:'ready',now:0,attacks:[],qn:0,q:null,nextQAt:1.2,review:[],correctN:0,score:0,combo:0,maxCombo:0,perfect:0,good:0,hits:0,
   words:ws,lap:0,order:[],again:new Set(),qTotal:mode==='endless'?0:(mode==='tutorial'?1:LAPS)*ws.length,lives:LIVES,prevWord:null,answered:0,wrongN:0,missN:0,events:[],pair:null,
-  freeze:0,queued:false,cooldown:0,p:{x:CX,y:CY,face:1},dash:null,knock:null,after:[],slashes:[],swings:[],parts:[],souls:[],texts:[],rings:[],
+  freeze:0,cooldown:0,p:{x:CX,y:CY,face:1},dash:null,knock:null,after:[],slashes:[],swings:[],parts:[],souls:[],texts:[],rings:[],
   hurt:9,shakeT:0,shakeAmp:0,shakeDur:0,flash:0,flashCol:C.white,flashSeq:[],fx:[],fxSeed:1,smoke:[],stars:[],pose:{n:'idle',t:9,dir:0},tapHint:false,endT:0,told:new Set(),cue:null,cueSeen:new Set()};}
 reset();setup();new ResizeObserver(requestSetup).observe(document.getElementById('stage'));
 
@@ -257,7 +257,7 @@ function orbPos(a){
 function press(){
   if(S.state!=='play'||S.paused)return;
   if(S.cue){if(S.cue.wait!=='tap')return;endCue();} // 탭 대기 멈춤이면 풀고 바로 판정
-  if(S.freeze>0){S.queued=true;return}
+  S.freeze=0; // 히트스톱 중 탭은 기다리지 않고 멈춤을 끊고 바로 판정 (탄도 멈춰 있어 위치는 같다)
   if(S.cooldown>0)return;
   let best=null,bd=1e9;
   const c=chest();
@@ -267,13 +267,14 @@ function press(){
   else if(best&&bd<=J_GOOD){logEv('good');showPair(false);deflect(best);S.correctN++;solved(best);}
   else{logEv('whiff');S.cooldown=0.3;sfx.whiff();S.pose={n:'follow',t:0,dir:S.p.face>0?0:Math.PI};S.swings.push({x:S.p.x,y:S.p.y-5,dir:S.p.face>0?0:Math.PI,t:0,c:'#9d94b8'});popText('WHIFF',S.p.x,S.p.y+16,'#9d94b8');}
 }
-function finishDash(){const D=S.dash;if(!D)return;S.p.x=D.tx;S.p.y=D.ty;S.dash=null;contact(D.a);}
+function finishDash(){const D=S.dash;if(!D)return;S.p.x=D.tx;S.p.y=D.ty;S.dash=null;contact(D.a);back();}
+function back(){S.ret={fx:S.p.x,fy:S.p.y,t:-RET_HOLD};} // 벤 자리에 잠깐 머문 뒤 가운데로
 function counter(a){
   flyStop(a);
   if(S.dash)finishDash();
   const op=orbPos(a);a.state='done';
   S.perfect++;
-  S.freeze=0.06;shake(0.1,1.5);
+  shake(0.1,1.5);
   S.rings.push({x:op.x,y:op.y,t:0,c:C.gold});sparks(op.x,op.y,6,[C.gold,C.white],55);S.stars.push({x:op.x,y:op.y,t:0});
   popText('PERFECT',S.p.x,S.p.y+16,C.gold);sfx.parry();
   const e=eBody(a),dx=e.x-S.p.x,dy=(a.ey)-S.p.y,dd=Math.hypot(dx,dy)||1;
@@ -319,7 +320,7 @@ function update(dt){
   if(S.shakeT>0){S.shakeT-=dt;if(S.shakeT<=0)S.shakeAmp=0;}
   if(S.flash>0){S.flash-=dt;if(S.flash<=0&&S.flashSeq.length>1){S.flashSeq.shift();S.flash=S.flashSeq[0].t;S.flashCol=S.flashSeq[0].c;}}
   fxTick(dt);
-  if(S.freeze>0){S.freeze-=dt;if(S.freeze<=0&&S.queued){S.queued=false;press();}return;}
+  if(S.freeze>0){S.freeze-=dt;return;}
   if(S.cue){if(S.cue.wait==='tap'||(S.cue.t-=dt)>0)return;endCue();} // 튜토리얼 멈춤
   if(S.state==='ending'){S.endT-=dt;if(S.endT<=0)showResults();}
   if(S.state!=='play'&&S.state!=='ending')return;
@@ -330,8 +331,8 @@ function update(dt){
   if(S.dash){const D=S.dash;D.t+=dt;const k=1-Math.pow(1-Math.min(1,D.t/D.dur),2);
     p.x=lerp(D.fx,D.tx,k);p.y=lerp(D.fy,D.ty,k);S.after.push({x:p.x,y:p.y,face:p.face,t:0});
     if(D.t>=D.dur)finishDash();}
-  else if(S.knock){const N=S.knock;N.t+=dt;const f=1-N.t/N.dur;p.x+=N.vx*dt*f;p.y+=N.vy*dt*f;if(N.t>=N.dur)S.knock=null;}
-  else{const k=Math.min(1,dt*RETURN_K);p.x+=(CX-p.x)*k;p.y+=(CY-p.y)*k;} // 돌진·넉백 뒤 다음 탄이 쏘기 전에 가운데로 돌아온다 (변경 12/4: 느리게 돌아오면 탄이 움직이는 몸을 따라가다 겹침)
+  else if(S.knock){const N=S.knock;N.t+=dt;const f=1-N.t/N.dur;p.x+=N.vx*dt*f;p.y+=N.vy*dt*f;if(N.t>=N.dur){S.knock=null;back();}}
+  else if(S.ret){const R=S.ret;R.t+=dt;if(R.t>0){const u=Math.min(1,R.t/RET_DUR),k=u*u*(3-2*u);p.x=lerp(R.fx,CX,k);p.y=lerp(R.fy,CY,k);if(u>=1)S.ret=null;}} // 돌진·넉백 뒤 0.68초 안에 가운데로 (변경 12/4: 느리게 돌아오면 탄이 움직이는 몸을 따라가다 겹침, 바로 튀어 돌아오면 정적으로 보임)
   p.x=clamp(p.x,AX0+4,AX1-4);p.y=clamp(p.y,AY0+8,AY1);afterTick(dt);
   if(S.state==='play'&&!S.q&&S.now>=S.nextQAt&&!newQuestion())finish(true); // 모든 문제를 냈으면 결과로 (F-05)
   // attacks
