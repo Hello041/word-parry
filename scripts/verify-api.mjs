@@ -6,7 +6,7 @@ import ranking from '../api/ranking.js';
 import me from '../api/me.js';
 import decks from '../api/decks.js';
 import stats from '../api/stats.js';
-import daily from '../api/daily.js';
+import daily, { fill } from '../api/daily.js';
 import { sql } from '../api/_lib.js';
 
 const A = '00000000-0000-4000-8000-00000000aa01', B = '00000000-0000-4000-8000-00000000aa02', C = '00000000-0000-4000-8000-00000000aa03';
@@ -75,10 +75,26 @@ try {
     assert.equal(sb.days.length, 7);
   });
   ok('F-19 다른 기기의 기록이 섞이지 않음', () => assert.deepEqual(sc.total, { n: 0, ok: 0 }));
+
+  // ---- F-12 복습 단어: 어제 2 + 사흘 전 1 + 새 단어 7 (먼 미래 날짜로 시험) ----
+  const ids = (await sql`select id from words where set_no between 1 and 30 order by id limit 20`).map(r => r.id);
+  const put = (date, list) => sql`insert into daily_words (date, word_id, position)
+    select ${date}::date, x, row_number() over () from unnest(${list}::int[]) x`;
+  await put('2099-01-09', ids.slice(0, 10)); await put('2099-01-07', ids.slice(10, 20));
+  await fill('2099-01-10'); await fill('2099-02-20');
+  const got = (await sql`select word_id from daily_words where date = '2099-01-10'`).map(r => r.word_id);
+  ok('F-12 복습 단어: 어제 2개 + 사흘 전 1개 + 새 단어 7개', () => {
+    assert.equal(new Set(got).size, 10);
+    assert.equal(got.filter(x => ids.slice(0, 10).includes(x)).length, 2);
+    assert.equal(got.filter(x => ids.slice(10, 20).includes(x)).length, 1);
+  });
+  const [{ c }] = await sql`select count(distinct word_id)::int as c from daily_words where date = '2099-02-20'`;
+  ok('F-12 복습할 날 기록이 없으면 새 단어 10개', () => assert.equal(c, 10));
   console.log('\n모두 통과');
 } finally {
   await sql`delete from runs where device_id in (${A}, ${B}, ${C})`;
   await sql`delete from decks where device_id in (${A}, ${B}, ${C})`;
   await sql`delete from users where device_id in (${A}, ${B}, ${C})`;
+  await sql`delete from daily_words where date >= '2099-01-01'`;
   console.log('테스트 행 삭제 완료');
 }
