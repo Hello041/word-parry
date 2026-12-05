@@ -91,6 +91,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image
 .review ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
 .review ol li{display:grid;grid-template-columns:2.2em 1fr auto auto;gap:8px;align-items:baseline;padding:4px 8px;border-radius:6px;background:var(--panel);color:var(--fg)}
 #rankList{max-height:132px;overflow-y:auto;overscroll-behavior:contain}
+/* 결과 화면: 화면 전체가 아니라 오답·랭킹 칸만 스크롤 (변경 12/5: 전체 스크롤이라 아래가 버튼에 가려짐) */
+#ovOver{overflow:hidden}
+#ovOver .mid{flex:1 1 0;min-height:0;width:100%;max-width:24em;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;align-items:center;gap:16px;padding-bottom:8px}
+#ovOver .mid ul,#ovOver #rankList{max-height:none;overflow:visible}
 .review ol li.me{outline:1px solid var(--gold)}
 .review ol li small{color:var(--muted)}
 .nick{display:flex;gap:8px;width:100%;max-width:24em}
@@ -158,6 +162,7 @@ textarea.field{resize:vertical;min-height:8em}
         <div>잘못 벰<b id="sWrong">0</b></div>
         <div class="wide">소요 시간<b id="sTime">0</b></div>
       </div>
+      <div class="mid">
       <div class="review"><span>이번 판 오답</span><ul id="review"></ul></div>
       <p id="bestMsg"></p>
       <p id="saveMsg" class="note" aria-live="polite"></p>
@@ -167,6 +172,7 @@ textarea.field{resize:vertical;min-height:8em}
         <input id="nickInput" maxlength="12" placeholder="닉네임 (2~12자)" aria-label="랭킹에 표시할 닉네임" autocomplete="off">
         <button class="btn ghost" type="submit">저장</button>
       </form>
+      </div>
       <input id="copyField" readonly hidden aria-label="복사할 기록">
       <div class="actions">
         <button class="btn" id="againBtn" type="button">AGAIN</button>
