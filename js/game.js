@@ -596,15 +596,19 @@ el('pauseBtn').addEventListener('pointerdown',e=>e.stopPropagation());
 el('resumeBtn').addEventListener('click',resume);el('quitBtn').addEventListener('click',quit);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();}); // 다른 앱으로 가면 자동 일시정지
 // ---- F-21 데일리 단어 미리보기: 10개를 먼저 보고(10초, 건너뛰기 가능) 시작. 1바퀴가 찍기가 아니라 떠올리기가 되게 ----
-const PREVIEW_SEC=10;let pvTimer=null;
+// 무한 모드도 시작 전에 고른 단어를 훑어본다. 단어가 많을 수 있어 자동 시작 없이 목록만 스크롤 (변경 12/5)
+const PREVIEW_SEC=10;let pvTimer=null,pvMode='daily',pvBackTo='ovReady';
 function stopPreview(){clearInterval(pvTimer);pvTimer=null;}
-function preview(){if(!DAILY){loadDaily();return;}audio();stopPreview();
-  const ul=el('pvList');ul.textContent='';
-  for(const w of DAILY.words){const li=document.createElement('li'),b=document.createElement('b'),sp=document.createElement('span');b.textContent=w.word;sp.textContent=w.meaning;li.append(b,sp);ul.appendChild(li);}
+function preview(mode='daily',backTo='ovReady'){if(mode==='daily'&&!DAILY){loadDaily();return;}audio();stopPreview();pvMode=mode;pvBackTo=backTo;
+  const ul=el('pvList'),words=mode==='daily'?DAILY.words:POOL;ul.textContent='';
+  el('pvTitle').textContent=mode==='daily'?'오늘의 단어':'이번 판 단어 '+words.length+'개';
+  el('pvNote').textContent=mode==='daily'?'한 번 훑어보고 시작해요':'틀린 단어는 더 자주 나와요';ul.style.maxHeight=mode==='daily'?'':'50vh';
+  for(const w of words){const li=document.createElement('li'),b=document.createElement('b'),sp=document.createElement('span');b.textContent=w.word;sp.textContent=w.meaning;li.append(b,sp);ul.appendChild(li);}
+  if(mode!=='daily'){const b=el('pvStart');b.textContent='START';show('ovPreview');ul.scrollTop=0;b.focus({preventScroll:true});return;}
   let left=PREVIEW_SEC;const b=el('pvStart'),tick=()=>{b.textContent='START '+left;};tick();show('ovPreview');b.focus({preventScroll:true});
   pvTimer=setInterval(()=>{if(--left<=0){stopPreview();start('daily');}else tick();},1000);}
-el('pvStart').addEventListener('click',()=>{stopPreview();start('daily');});
-el('pvBack').addEventListener('click',()=>{stopPreview();isRetry=false;S.state='ready';showReadyBest();show('ovReady');});
+el('pvStart').addEventListener('click',()=>{stopPreview();start(pvMode);});
+el('pvBack').addEventListener('click',()=>{stopPreview();isRetry=false;S.state='ready';if(pvBackTo==='ovReady')showReadyBest();show(pvBackTo);});
 async function startTutorial(){
   if(!TUT){const b=el('tutBtn');b.disabled=true;
     try{TUT=(await api('/api/words?sets=0')).words;}catch(e){el('bestReady').textContent='튜토리얼 단어를 불러오지 못했어요. 다시 눌러 주세요.';el('ovReady').hidden=false;}
@@ -715,7 +719,7 @@ window.addEventListener('keydown',e=>{
   if(e.target&&(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')&&S.state!=='play')return; // 닉네임 입력 중엔 무시
   e.preventDefault();if(e.repeat)return;
   if(S.state==='play')press();
-  else if(!el('ovPreview').hidden){stopPreview();start('daily');}
+  else if(!el('ovPreview').hidden){stopPreview();start(pvMode);}
   else if(S.state==='ready'&&el('ovReady').hidden===false)preview();
   else if(S.state==='over'&&!el('ovOver').hidden&&performance.now()-overAt>500){isRetry=true;S.mode==='daily'?preview():start(S.mode);}
 });
@@ -766,13 +770,13 @@ async function loadStats(){
     el('statsMsg').textContent=!r.total.n?'데일리나 무한 모드를 한 판 하면 기록이 쌓여요':WEAK.length<DECK_MIN?'틀린 단어가 4개 이상이면 복습할 수 있어요':'';}
   catch(e){el('statsMsg').textContent='기록을 불러오지 못했어요';}}
 el('statsHome').addEventListener('click',()=>{show('ovStats');loadStats();});
-el('reviewBtn').addEventListener('click',()=>{if(WEAK.length<DECK_MIN)return;POOL=WEAK.map(w=>({word:w.word,meaning:w.meaning}));isRetry=false;start('endless');});
+el('reviewBtn').addEventListener('click',()=>{if(WEAK.length<DECK_MIN)return;POOL=WEAK.map(w=>({word:w.word,meaning:w.meaning}));isRetry=false;preview('endless','ovStats');});
 el('endlessBtn').addEventListener('click',async()=>{const b=el('endlessBtn');b.disabled=true;
   try{const sets=[...SEL_SETS].sort((a,b)=>a-b),ws=sets.length?(await api('/api/words?sets='+sets.join(','))).words:[];
     const seen=new Set();POOL=[];
     for(const x of [...ws,...DECKS.filter(d=>SEL_DECKS.has(d.id)).flatMap(d=>d.items)]){const k=x.word.toLowerCase();if(!seen.has(k)){seen.add(k);POOL.push({word:x.word,meaning:x.meaning});}}
     if(POOL.length<DECK_MIN)el('rangeMsg').textContent='겹치는 단어를 빼면 '+POOL.length+'개예요. 4개 이상 골라 주세요';
-    else{isRetry=false;start('endless');}}
+    else{isRetry=false;preview('endless','ovRange');}}
   catch(e){el('rangeMsg').textContent='단어를 불러오지 못했어요. 다시 눌러 주세요';}
   b.disabled=false;});
 function openDeck(d){editing=d||null;show('ovDeck');el('deckTitle').textContent=d?'단어장 편집':'새 단어장';
