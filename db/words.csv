@@ -39,7 +39,7 @@ subway,지하철
 luggage,여행 짐
 shipment,배송품
 waiter,웨이터
-rental,임대
+rental,대여
 warranty,품질 보증
 cafeteria,구내식당
 chef,요리사
@@ -48,7 +48,7 @@ reception,접수처
 correctly,올바르게
 lease,임대 계약
 notify,통지하다
-preview,시사회
+preview,미리 보기
 attendant,안내원
 subscription,구독
 convenient,편리한
@@ -70,7 +70,7 @@ identification,신분증
 coupon,쿠폰
 depart,출발하다
 reschedule,일정을 변경하다
-tactic,전략
+tactic,전술
 renovation,보수 공사
 upgrade,개선하다
 precede,앞서다
@@ -86,7 +86,7 @@ media,언론
 valid,유효한
 admission,입장
 electrical,전기의
-assignment,과제
+assignment,맡은 업무
 exit,출구
 attendee,참석자
 cruise,유람선 여행
@@ -96,7 +96,7 @@ recycle,재활용하다
 renew,갱신하다
 tenant,세입자
 departure,출발
-fitness,건강
+fitness,체력
 inconvenience,불편
 banquet,연회
 closet,벽장
@@ -133,7 +133,7 @@ container,용기
 drawer,서랍
 lab,실험실
 submission,제출
-bulletin,게시판
+bulletin,회보
 certificate,증명서
 gym,체육관
 highway,고속도로
@@ -172,7 +172,7 @@ delicious,맛있는
 ink,잉크
 supervise,감독하다
 waitress,웨이트리스
-cleaner,청소부
+cleaner,청소 직원
 developer,개발자
 shuttle,셔틀버스
 stationery,문구류
@@ -268,7 +268,7 @@ confirmation,확인
 congratulation,축하
 expertise,전문 지식
 graph,그래프
-utility,공공요금
+utility,공공 서비스
 voucher,상품권
 banker,은행원
 minimize,최소화하다

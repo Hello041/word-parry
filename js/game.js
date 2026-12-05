@@ -471,8 +471,8 @@ function render(){
     ringEl(a.ex,a.ey+1,rx,rx*0.45,c,age<0.35?0.95:0.4);
     if(age<0.25){const pa=1-age/0.25;o.globalAlpha=pa;o.fillStyle=c;o.fillRect(Math.round(a.ex)-1,Math.round(a.ey)-20,3,21);
       o.fillStyle=C.white;o.fillRect(Math.round(a.ex),Math.round(a.ey)-20,1,21);o.globalAlpha=1;glow(a.ex,a.ey-8,14,c,0.6*pa);}}
-  {const tr=tierOf(S.combo);if(tr>=2||S.tierFlash>0){const rx=Math.min(30,(AX1-AX0)*0.36),c=TIER_COL[Math.max(tr,1)],pulse=0.5+0.5*Math.sin(t*5); // 높은 콤보 단계: 바닥 룬 원이 빛남
-    ringEl(CX,CY,rx,rx*0.66,c,Math.max(tr>=2?0.35+0.25*pulse:0,S.tierFlash||0));ringEl(CX,CY,rx*0.73,rx*0.66*0.7,c,Math.max(tr>=3?0.3+0.2*pulse:0,(S.tierFlash||0)*0.8));glow(CX,CY,rx,c,Math.max(tr>=2?0.08:0,(S.tierFlash||0)*0.3));}}
+  {const tr=tierOf(S.combo);if(tr>=2||S.tierFlash>0){const c=TIER_COL[Math.max(tr,1)],pulse=0.5+0.5*Math.sin(t*5),x=S.p.x,y=S.p.y+1; // 높은 콤보 단계: 주인공 발밑 원이 따라다니며 빛남 (변경 12/5: 가운데 고정 룬 원 대신)
+    ringEl(x,y,7,2.6,c,Math.max(tr>=2?0.45+0.3*pulse:0,S.tierFlash||0));ringEl(x,y,10,3.6,c,Math.max(tr>=3?0.3+0.25*pulse:0,(S.tierFlash||0)*0.8));glow(x,y-2,9,c,Math.max(tr>=2?0.1:0,(S.tierFlash||0)*0.3));}}
   for(let i=0;i<S.after.length;i+=2){const a=S.after[i];o.globalAlpha=0.6*(1-a.t/0.22);spr(PLAYER,a.x-2,a.y-7,PPAL,{flip:a.face<0,flash:TIER_DARK[tierOf(S.combo)]});}
   o.globalAlpha=1;
   // parry zones: outer dotted ring = GOOD, inner solid ring = PERFECT; they light up while a shot is inside
@@ -534,12 +534,14 @@ function render(){
     ctx.strokeStyle='#0b0814';ctx.strokeText(a.word,X,Y);
     ctx.fillStyle=a.state==='reflect'||inR?C.gold:'#ffffff';ctx.fillText(a.word,X,Y);}
    ctx.globalAlpha=1;
-   if(S.q&&S.state==='play'){ctx.font=Math.round(6.4*K)+'px "Do Hyeon", "Noto Sans KR", sans-serif';
-    const tw=ctx.measureText(S.q.m).width,pw=tw+K*7,ph=K*9.5;let X=Math.round(clamp((S.p.x+sx)*K,pw/2+K,W*K-pw/2-K)),Y=Math.round((S.p.y-24+sy)*K); // 화면 픽셀에 맞춰 글자가 흐려지지 않게
+   if(S.q&&S.state==='play'){ctx.font=Math.round(5.2*K)+'px "Do Hyeon", "Noto Sans KR", sans-serif'; // 변경 12/5: 6.4→5.2, 탄을 덜 가리게
+    const tw=ctx.measureText(S.q.m).width,pw=tw+K*6,ph=K*8;let X=Math.round(clamp((S.p.x+sx)*K,pw/2+K,W*K-pw/2-K)),Y=Math.round((S.p.y-24+sy)*K); // 화면 픽셀에 맞춰 글자가 흐려지지 않게
     if(S.p.y-24<AY0-4)Y=Math.round((S.p.y+11+sy)*K);
+    const bx=X/K-sx,by=Y/K-sy,hw=pw/K/2+6,hh=ph/K/2+4; // 탄이나 단어가 말풍선 뒤에 오면 반투명하게
+    if(S.attacks.some(a=>a.state==='fly'&&a.fired&&Math.abs(a.x-bx)<hw&&Math.abs(a.y-by)<hh))ctx.globalAlpha=0.35;
     ctx.fillStyle='rgba(11,8,20,0.9)';ctx.strokeStyle=C.gold;ctx.lineWidth=Math.max(1,K*0.5);
     ctx.beginPath();if(ctx.roundRect)ctx.roundRect(X-pw/2,Y-ph/2,pw,ph,K*2);else ctx.rect(X-pw/2,Y-ph/2,pw,ph);ctx.fill();ctx.stroke();
-    ctx.fillStyle=C.white;ctx.fillText(S.q.m,X,Y+K*0.4);}
+    ctx.fillStyle=C.white;ctx.fillText(S.q.m,X,Y+K*0.4);ctx.globalAlpha=1;}
    // F-03 단어=뜻 짝: 주인공 아래(말풍선은 위)라 겹치지 않음. 틀리면 빨간 테두리로 더 길게
    if(S.pair&&S.state==='play'){const P=S.pair,txt=P.w+' = '+P.m;ctx.globalAlpha=Math.min(1,(P.dur-P.t)/0.15);
     ctx.font='700 '+Math.round(5*K)+'px "Noto Sans KR", sans-serif';
