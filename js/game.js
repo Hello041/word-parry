@@ -365,7 +365,7 @@ function update(dt){
         a.dx=-dx/dd;a.dy=-dy/dd;
         if(a.kind==='delay'&&a.paused<0&&a.moved>=a.dist0*0.45)a.paused=0;
         if(a.paused>=0&&a.paused<0.4){a.paused+=dt;const w=Math.cos(S.now*40)*0.5;a.x+=-a.dy*w;a.y+=a.dx*w;}
-        else{const left=a.arrive?a.arrive-S.now:0,v=left>0.05?clamp(dd/left,a.speed*0.6,a.speed*1.6):a.speed,step=Math.min(v*dt,dd); // 도착 시각에 맞춰 닿게: 몸이 걸어도 탄 간격 유지
+        else{const left=a.arrive?a.arrive-S.now:0,tv=left>0.05?clamp(dd/left,a.speed*0.6,a.speed*1.6):(a.v||a.speed),step=Math.min((a.v=a.v?a.v+(tv-a.v)*Math.min(1,dt*8):tv)*dt,dd); // 도착 시각에 맞춰 닿게: 몸이 걸어도 탄 간격 유지. 속도는 부드럽게 바꾸고 도착 직전엔 그대로 (변경 12/5: 0.05초 전 기본 속도로 튀며 멈칫)
          a.x+=dx/dd*step;a.y+=dy/dd*step;a.moved+=step;}
         flyUpdate(a,Math.hypot(c.x-a.x,c.y-a.y));
         if(S.state==='play'&&Math.hypot(c.x-a.x,c.y-a.y)<=HIT_R&&(!a.correct||(a.late=(a.late||0)+dt)>LATE_GOOD))getHit(a); // 늦은 탭 여유는 정답 탄만, 함정은 닿으면 바로 사라짐
